@@ -1,0 +1,26 @@
+TYPE "typeAnalogCtrl"
+VERSION : 0.1
+   STRUCT
+      cmdSimEnable : Bool;       // +0.0 启用软件仿真值
+      cmdBypassAlarm : Bool;     // +0.1 屏蔽模拟量报警
+      rsv0_2 : Bool;
+      rsv0_3 : Bool;
+      rsv0_4 : Bool;
+      rsv0_5 : Bool;
+      rsv0_6 : Bool;
+      rsv0_7 : Bool;
+      rsvByte1 : Byte;           // +1
+      normalOk : Bool;           // +2.0 通道采集正常
+      warnHigh : Bool;           // +2.1 超过高限预警
+      error : Bool;              // +2.2 通道溢出/断线或严重故障
+      wireBreak : Bool;          // +2.3 通道断线或超量程 (<-32512 或 >32511)
+      rsv2_4 : Bool;
+      rsv2_5 : Bool;
+      rsv2_6 : Bool;
+      rsv2_7 : Bool;
+      rsvByte3 : Byte;           // +3
+      scaledValue : Real;        // +4   标定后实时工程量数值
+      simValue : Real;           // +8   软件仿真设定值
+      highAlarmLimit : Real := 90.0; // +12 高限阈值
+   END_STRUCT;
+END_TYPE

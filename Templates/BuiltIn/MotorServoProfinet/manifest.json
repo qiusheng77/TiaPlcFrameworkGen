@@ -1,0 +1,37 @@
+{
+  "Id": "MotorServoProfinet",
+  "Name": "总线伺服轴 · PROFINET定位/V90 (FB_ServoAxisPN)",
+  "Category": "电机与运动控制",
+  "Description": "PROFINET 总线伺服（如西门子 V90 PN 111报文 / 汇川 / 台达 PN 伺服）控制封装：免脉冲接线，支持总线使能、回零、正反点动、绝对定位、相对定位及总线清报警。",
+  "SupportedMethods": [ "总线伺服使能 (ServoOn)", "主动回零/设零点 (Home)", "正反点动 (Jog±)", "绝对坐标定位 (MoveAbs)", "相对增量定位 (MoveRel)", "总线一键清故障 (AckError)", "外部零点/限位DI校验" ],
+  "FbName": "FB_ServoAxisPN",
+  "UdtName": "typeServoAxisCtrl",
+  "NonOptimizedByteSize": 24,
+  "ErrorStatusField": "error",
+  "DebugOffsets": {
+    "CmdManualWorkBit": "0.5",
+    "CmdManualHomeBit": "0.2",
+    "StatusHomeBit": "2.3",
+    "StatusWorkBit": "2.4",
+    "StatusErrorBit": "2.2",
+    "ValueByteOffset": 16,
+    "ValueDataType": "Real"
+  },
+  "DiSlots": [
+    { "Role": "homeSwitch", "DisplayName": "外部参考零点光电(可选)", "Suffix": "RefZero", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "brakeAuxOut", "DisplayName": "外部辅助抱闸继电器(可选)", "Suffix": "Brake", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_refZeroSensor", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "homeSwitch" },
+    { "PinName": "iq_axis", "Section": "InOut", "DataType": "typeServoAxisCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_brakeAux", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "brakeAuxOut" }
+  ]
+}

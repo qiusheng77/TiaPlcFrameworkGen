@@ -1,0 +1,92 @@
+FUNCTION_BLOCK "FB_MotorDirectRev"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_fwdLimit : Bool;         // 正向到位硬限位
+      i_revLimit : Bool;         // 反向到位硬限位
+      i_faultInput : Bool;       // 热继故障
+   END_VAR
+   VAR_OUTPUT 
+      o_fwdContactor : Bool;     // 正转接触器
+      o_revContactor : Bool;     // 反转接触器
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statHoldFwd : Bool := FALSE;
+      statHoldRev : Bool := FALSE;
+      statWantFwd : Bool := FALSE;
+      statWantRev : Bool := FALSE;
+      statLastWasFwd : Bool := FALSE;
+      statLastWasRev : Bool := FALSE;
+      instFwdDeadTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instRevDeadTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #i_reset AND NOT #i_faultInput THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_faultInput THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+   END_IF;
+
+   #iq_ctrl.atFwdLimit := #i_fwdLimit;
+   #iq_ctrl.atRevLimit := #i_revLimit;
+
+   IF NOT #i_interlockOk OR #iq_ctrl.error THEN
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+      #statWantFwd := FALSE;
+      #statWantRev := FALSE;
+   ELSIF #i_autoMode THEN
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+      #statWantFwd := #iq_ctrl.cmdAutoRun AND NOT #iq_ctrl.cmdAutoRev AND NOT #i_fwdLimit;
+      #statWantRev := #iq_ctrl.cmdAutoRev AND NOT #iq_ctrl.cmdAutoRun AND NOT #i_revLimit;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualStop THEN
+         #statHoldFwd := FALSE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStop := FALSE;
+      ELSIF #iq_ctrl.cmdManualStart AND NOT #i_fwdLimit THEN
+         #statHoldFwd := TRUE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      ELSIF #iq_ctrl.cmdManualRev AND NOT #i_revLimit THEN
+         #statHoldRev := TRUE;
+         #statHoldFwd := FALSE;
+         #iq_ctrl.cmdManualRev := FALSE;
+      END_IF;
+
+      IF #i_fwdLimit THEN #statHoldFwd := FALSE; END_IF;
+      IF #i_revLimit THEN #statHoldRev := FALSE; END_IF;
+
+      #statWantFwd := (#statHoldFwd OR #iq_ctrl.cmdManualJogFwd) AND NOT #iq_ctrl.cmdManualJogRev AND NOT #i_fwdLimit;
+      #statWantRev := (#statHoldRev OR #iq_ctrl.cmdManualJogRev) AND NOT #iq_ctrl.cmdManualJogFwd AND NOT #i_revLimit;
+   END_IF;
+
+   // 500ms 换向死区保护：反向完全断开满 500ms 后才允许吸合正向，反之亦然，严防主回路电弧短路！
+   #instFwdDeadTimer(IN := NOT #statLastWasRev, PT := T#500MS);
+   #instRevDeadTimer(IN := NOT #statLastWasFwd, PT := T#500MS);
+
+   #o_fwdContactor := #statWantFwd AND #instFwdDeadTimer.Q AND NOT #statLastWasRev;
+   #o_revContactor := #statWantRev AND #instRevDeadTimer.Q AND NOT #o_fwdContactor;
+
+   #statLastWasFwd := #o_fwdContactor;
+   #statLastWasRev := #o_revContactor;
+
+   #iq_ctrl.inDeadbandWait := (#statWantFwd AND NOT #o_fwdContactor) OR (#statWantRev AND NOT #o_revContactor);
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #iq_ctrl.error;
+   #iq_ctrl.isRunning := #o_fwdContactor OR #o_revContactor;
+   #iq_ctrl.isReversing := #o_revContactor;
+END_FUNCTION_BLOCK

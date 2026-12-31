@@ -1,0 +1,15 @@
+# Build outputs
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+*.pdb
+
+# Temporary / generated outputs
+user_settings.json
+*.log
+_temp/
+VerifyBuild/

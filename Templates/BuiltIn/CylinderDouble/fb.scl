@@ -1,0 +1,92 @@
+FUNCTION_BLOCK "FB_CylinderDouble"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;         // 系统自动模式
+      i_manualMode : Bool;       // 系统手动模式
+      i_interlockOk : Bool;      // 安全与动作联锁允许
+      i_reset : Bool;            // 故障复位
+      i_homeSensor : Bool;       // 原位传感器输入
+      i_workSensor : Bool;       // 动位传感器输入
+   END_VAR
+   VAR_OUTPUT 
+      o_homeValve : Bool;        // 缩回原位电磁阀输出
+      o_workValve : Bool;        // 伸出动位电磁阀输出
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeCylinderCtrl";
+   END_VAR
+   VAR 
+      statDriveWork : Bool := FALSE;
+      statDriveHome : Bool := TRUE;
+      instWorkTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instHomeTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempTimeout : Time;
+   END_VAR
+BEGIN
+   REGION 01_故障复位与超时时间换算
+      IF #i_reset THEN
+         #iq_ctrl.error := FALSE;
+         #iq_ctrl.errorCode := 0;
+      END_IF;
+      IF #iq_ctrl.timeoutSec <= 0 THEN
+         #iq_ctrl.timeoutSec := 5;
+      END_IF;
+      #tempTimeout := DINT_TO_TIME(INT_TO_DINT(#iq_ctrl.timeoutSec) * 1000);
+   END_REGION
+
+   REGION 02_手自动驱动逻辑与双阀保持互锁
+      IF NOT #i_interlockOk THEN
+         #statDriveWork := FALSE;
+         #statDriveHome := FALSE;
+      ELSIF #i_autoMode THEN
+         #statDriveWork := #iq_ctrl.cmdAutoWork;
+         #statDriveHome := NOT #iq_ctrl.cmdAutoWork;
+         #iq_ctrl.cmdManualWork := FALSE;
+         #iq_ctrl.cmdManualHome := FALSE;
+      ELSIF #i_manualMode THEN
+         IF #iq_ctrl.cmdManualWork THEN
+            #statDriveWork := TRUE;
+            #statDriveHome := FALSE;
+            #iq_ctrl.cmdManualWork := FALSE;
+         ELSIF #iq_ctrl.cmdManualHome THEN
+            #statDriveHome := TRUE;
+            #statDriveWork := FALSE;
+            #iq_ctrl.cmdManualHome := FALSE;
+         END_IF;
+      END_IF;
+   END_REGION
+
+   REGION 03_到位状态反馈与超时故障诊断
+      IF #iq_ctrl.bypassSensor THEN
+         #iq_ctrl.atWork := #statDriveWork;
+         #iq_ctrl.atHome := #statDriveHome;
+      ELSE
+         #iq_ctrl.atHome := #i_homeSensor AND NOT #i_workSensor;
+         #iq_ctrl.atWork := #i_workSensor AND NOT #i_homeSensor;
+      END_IF;
+
+      IF NOT #iq_ctrl.bypassSensor AND #i_homeSensor AND #i_workSensor THEN
+         #iq_ctrl.error := TRUE;
+         #iq_ctrl.errorCode := 3;
+      END_IF;
+
+      #instWorkTimer(IN := #statDriveWork AND NOT #iq_ctrl.atWork, PT := #tempTimeout);
+      #instHomeTimer(IN := #statDriveHome AND NOT #iq_ctrl.atHome, PT := #tempTimeout);
+
+      IF #instWorkTimer.Q THEN
+         #iq_ctrl.error := TRUE;
+         #iq_ctrl.errorCode := 1;
+      ELSIF #instHomeTimer.Q THEN
+         #iq_ctrl.error := TRUE;
+         #iq_ctrl.errorCode := 2;
+      END_IF;
+   END_REGION
+
+   REGION 04_电磁阀物理输出驱动
+      #o_workValve := #statDriveWork AND #i_interlockOk;
+      #o_homeValve := #statDriveHome AND #i_interlockOk AND NOT #o_workValve;
+      #iq_ctrl.outWorkState := #o_workValve;
+      #iq_ctrl.outHomeState := #o_homeValve;
+   END_REGION
+END_FUNCTION_BLOCK

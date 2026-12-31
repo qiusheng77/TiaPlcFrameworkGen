@@ -1,0 +1,72 @@
+FUNCTION_BLOCK "FB_CylinderSingle"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_homeSensor : Bool;
+      i_workSensor : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_workValve : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeCylinderCtrl";
+   END_VAR
+   VAR 
+      statDriveWork : Bool := FALSE;
+      instWorkTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instHomeTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempTimeout : Time;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+   IF #iq_ctrl.timeoutSec <= 0 THEN
+      #iq_ctrl.timeoutSec := 5;
+   END_IF;
+   #tempTimeout := DINT_TO_TIME(INT_TO_DINT(#iq_ctrl.timeoutSec) * 1000);
+
+   IF NOT #i_interlockOk THEN
+      #statDriveWork := FALSE;
+   ELSIF #i_autoMode THEN
+      #statDriveWork := #iq_ctrl.cmdAutoWork;
+      #iq_ctrl.cmdManualWork := FALSE;
+      #iq_ctrl.cmdManualHome := FALSE;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualWork THEN
+         #statDriveWork := TRUE;
+         #iq_ctrl.cmdManualWork := FALSE;
+      ELSIF #iq_ctrl.cmdManualHome THEN
+         #statDriveWork := FALSE;
+         #iq_ctrl.cmdManualHome := FALSE;
+      END_IF;
+   END_IF;
+
+   IF #iq_ctrl.bypassSensor THEN
+      #iq_ctrl.atWork := #statDriveWork;
+      #iq_ctrl.atHome := NOT #statDriveWork;
+   ELSE
+      #iq_ctrl.atHome := #i_homeSensor AND NOT #i_workSensor;
+      #iq_ctrl.atWork := #i_workSensor AND NOT #i_homeSensor;
+   END_IF;
+
+   #instWorkTimer(IN := #statDriveWork AND NOT #iq_ctrl.atWork, PT := #tempTimeout);
+   #instHomeTimer(IN := NOT #statDriveWork AND NOT #iq_ctrl.atHome, PT := #tempTimeout);
+
+   IF #instWorkTimer.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+   ELSIF #instHomeTimer.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 2;
+   END_IF;
+
+   #o_workValve := #statDriveWork AND #i_interlockOk;
+   #iq_ctrl.outWorkState := #o_workValve;
+   #iq_ctrl.outHomeState := NOT #o_workValve;
+END_FUNCTION_BLOCK

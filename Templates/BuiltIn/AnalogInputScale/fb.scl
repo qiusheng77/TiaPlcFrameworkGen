@@ -1,0 +1,49 @@
+FUNCTION_BLOCK "FB_AnalogScale"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_rawValue : Int;          // S7-1200 物理模拟量通道输入 (0..27648)
+      i_scaleMin : Real := 0.0;  // 工程量量程下限
+      i_scaleMax : Real := 100.0;// 工程量量程上限
+      i_reset : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeAnalogCtrl";
+   END_VAR
+   VAR 
+      tempRatio : Real;
+      tempClamped : Int;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+   END_IF;
+
+   IF #iq_ctrl.cmdSimEnable THEN
+      #iq_ctrl.wireBreak := FALSE;
+      #iq_ctrl.scaledValue := #iq_ctrl.simValue;
+   ELSE
+      // S7-1200 模拟量溢出与断线区间检测 (>32511 或 <-4864)
+      IF #i_rawValue > 32511 OR #i_rawValue < -4864 THEN
+         #iq_ctrl.wireBreak := TRUE;
+         IF NOT #iq_ctrl.cmdBypassAlarm THEN
+            #iq_ctrl.error := TRUE;
+         END_IF;
+      ELSE
+         #iq_ctrl.wireBreak := FALSE;
+      END_IF;
+
+      #tempClamped := #i_rawValue;
+      IF #tempClamped < 0 THEN
+         #tempClamped := 0;
+      ELSIF #tempClamped > 27648 THEN
+         #tempClamped := 27648;
+      END_IF;
+
+      #tempRatio := INT_TO_REAL(#tempClamped) / 27648.0;
+      #iq_ctrl.scaledValue := #i_scaleMin + #tempRatio * (#i_scaleMax - #i_scaleMin);
+   END_IF;
+
+   #iq_ctrl.warnHigh := (#iq_ctrl.scaledValue >= #iq_ctrl.highAlarmLimit) AND NOT #iq_ctrl.cmdBypassAlarm;
+   #iq_ctrl.normalOk := NOT #iq_ctrl.error AND NOT #iq_ctrl.warnHigh;
+END_FUNCTION_BLOCK

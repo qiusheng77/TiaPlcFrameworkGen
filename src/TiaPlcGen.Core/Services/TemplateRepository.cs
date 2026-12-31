@@ -1,0 +1,383 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
+using Newtonsoft.Json;
+using TiaPlcGen.Core.Models;
+
+namespace TiaPlcGen.Core.Services
+{
+    /// <summary>
+    /// 从外部博途 .scl 或 .xml 解析出的原始功能块引脚定义（用于可视化导入外部模板向导）
+    /// </summary>
+    public class ParsedExternalBlockInfo
+    {
+        public string SourceFilePath { get; set; } = string.Empty;
+        public bool IsLadXml { get; set; }
+        public string FbName { get; set; } = string.Empty;
+        public string RawContent { get; set; } = string.Empty;
+        public List<ParsedBlockPin> Pins { get; set; } = new List<ParsedBlockPin>();
+    }
+
+    public class ParsedBlockPin
+    {
+        public string Name { get; set; } = string.Empty;
+        public FbPinSection Section { get; set; } = FbPinSection.Input;
+        public string DataType { get; set; } = "Bool";
+        public string Comment { get; set; } = string.Empty;
+
+        /// <summary>导入向导中用户选择的映射方式：DI / DO / AI / AO / SystemAuto / SystemManual / SystemReset / SystemEStop / Constant</summary>
+        public string SuggestedRoleMapping { get; set; } = "Constant";
+        public string DefaultValueOrRoleName { get; set; } = "FALSE";
+    }
+
+    /// <summary>
+    /// 开放式外部模板仓库管理器（支持热扫描 ./Templates/BuiltIn 与 ./Templates/Custom，及外部博途块解析入库）
+    /// </summary>
+    public class TemplateRepository
+    {
+        public string RootTemplatesDir { get; }
+        public string BuiltInDir => Path.Combine(RootTemplatesDir, "BuiltIn");
+        public string CustomDir => Path.Combine(RootTemplatesDir, "Custom");
+
+        private readonly Dictionary<string, ActuatorTemplate> _templates = new Dictionary<string, ActuatorTemplate>(StringComparer.OrdinalIgnoreCase);
+
+        public TemplateRepository(string rootTemplatesDir)
+        {
+            RootTemplatesDir = rootTemplatesDir;
+            Directory.CreateDirectory(BuiltInDir);
+            Directory.CreateDirectory(CustomDir);
+        }
+
+        public IReadOnlyList<ActuatorTemplate> GetAllTemplates()
+        {
+            return _templates.Values
+                .OrderByDescending(t => t.IsBuiltIn)
+                .ThenBy(t => t.Category)
+                .ThenBy(t => t.Name)
+                .ToList();
+        }
+
+        public IDictionary<string, ActuatorTemplate> GetTemplateDictionary() => _templates;
+
+        public ActuatorTemplate GetById(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return null;
+            return _templates.TryGetValue(id, out var tpl) ? tpl : null;
+        }
+
+        /// <summary>
+        /// 重新扫描外部 Templates 目录下的所有 manifest.json 及关联源码文件（支持运行期热刷新）
+        /// </summary>
+        public int Reload()
+        {
+            _templates.Clear();
+            LoadCategoryDirectory(BuiltInDir, isBuiltIn: true);
+            LoadCategoryDirectory(CustomDir, isBuiltIn: false);
+            return _templates.Count;
+        }
+
+        private void LoadCategoryDirectory(string parentDir, bool isBuiltIn)
+        {
+            if (!Directory.Exists(parentDir)) return;
+
+            foreach (var dir in Directory.GetDirectories(parentDir))
+            {
+                string manifestPath = Path.Combine(dir, "manifest.json");
+                if (!File.Exists(manifestPath)) continue;
+
+                try
+                {
+                    string json = File.ReadAllText(manifestPath, Encoding.UTF8);
+                    var tpl = JsonConvert.DeserializeObject<ActuatorTemplate>(json);
+                    if (tpl == null || string.IsNullOrWhiteSpace(tpl.Id)) continue;
+
+                    tpl.IsBuiltIn = isBuiltIn;
+                    tpl.DirectoryPath = dir;
+
+                    string udtPath = Path.Combine(dir, "udt.scl");
+                    if (File.Exists(udtPath))
+                        tpl.UdtSclContent = File.ReadAllText(udtPath, Encoding.UTF8);
+
+                    string fbSclPath = Path.Combine(dir, "fb.scl");
+                    if (File.Exists(fbSclPath))
+                        tpl.FbSclContent = File.ReadAllText(fbSclPath, Encoding.UTF8);
+
+                    string fbLadPath = Path.Combine(dir, "fb_lad.xml");
+                    if (File.Exists(fbLadPath))
+                        tpl.FbLadXmlContent = File.ReadAllText(fbLadPath, Encoding.UTF8);
+
+                    _templates[tpl.Id] = tpl;
+                }
+                catch
+                {
+                    // 忽略损坏的单个外部模板，防止阻塞主程序启动
+                }
+            }
+        }
+
+        /// <summary>
+        /// 保存或更新一个自定义外部模板到 Templates/Custom/{template.Id}/
+        /// </summary>
+        public string SaveCustomTemplate(ActuatorTemplate template, string udtScl, string fbScl, string fbLadXml = null)
+        {
+            if (template == null || string.IsNullOrWhiteSpace(template.Id))
+                throw new ArgumentException("模板 ID 不能为空。");
+
+            string safeFolder = QuickIoAllocator.SanitizeIdentifier(template.Id);
+            string targetDir = Path.Combine(CustomDir, safeFolder);
+            Directory.CreateDirectory(targetDir);
+
+            template.IsBuiltIn = false;
+            template.DirectoryPath = targetDir;
+
+            string manifestPath = Path.Combine(targetDir, "manifest.json");
+            File.WriteAllText(manifestPath, JsonConvert.SerializeObject(template, Formatting.Indented), new UTF8Encoding(false));
+
+            if (!string.IsNullOrWhiteSpace(udtScl))
+            {
+                File.WriteAllText(Path.Combine(targetDir, "udt.scl"), udtScl, new UTF8Encoding(false));
+                template.UdtSclContent = udtScl;
+            }
+
+            if (!string.IsNullOrWhiteSpace(fbScl))
+            {
+                File.WriteAllText(Path.Combine(targetDir, "fb.scl"), fbScl, new UTF8Encoding(false));
+                template.FbSclContent = fbScl;
+            }
+
+            if (!string.IsNullOrWhiteSpace(fbLadXml))
+            {
+                File.WriteAllText(Path.Combine(targetDir, "fb_lad.xml"), fbLadXml, new UTF8Encoding(false));
+                template.FbLadXmlContent = fbLadXml;
+            }
+
+            _templates[template.Id] = template;
+            return targetDir;
+        }
+
+        public bool DeleteCustomTemplate(string templateId)
+        {
+            if (!_templates.TryGetValue(templateId, out var tpl) || tpl.IsBuiltIn)
+                return false;
+
+            if (Directory.Exists(tpl.DirectoryPath))
+                Directory.Delete(tpl.DirectoryPath, recursive: true);
+
+            return _templates.Remove(templateId);
+        }
+
+        /// <summary>
+        /// 解析用户从博途导出的 .scl 外部源文件或 SimaticML .xml 功能块文件，自动提取块名与全部引脚并智能推荐映射槽位！
+        /// </summary>
+        public static ParsedExternalBlockInfo ParseExternalTiaBlockFile(string filePath)
+        {
+            if (!File.Exists(filePath))
+                throw new FileNotFoundException("找不到指定的博途块文件", filePath);
+
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            string content = File.ReadAllText(filePath, Encoding.UTF8);
+
+            if (ext == ".xml")
+                return ParseSimaticMlBlockXml(filePath, content);
+
+            return ParseSclFunctionBlock(filePath, content);
+        }
+
+        private static ParsedExternalBlockInfo ParseSclFunctionBlock(string filePath, string sclText)
+        {
+            var info = new ParsedExternalBlockInfo
+            {
+                SourceFilePath = filePath,
+                IsLadXml = false,
+                RawContent = sclText
+            };
+
+            var headerMatch = Regex.Match(sclText, @"FUNCTION_BLOCK\s+""?([A-Za-z0-9_]+)""?", RegexOptions.IgnoreCase);
+            info.FbName = headerMatch.Success ? headerMatch.Groups[1].Value : Path.GetFileNameWithoutExtension(filePath);
+
+            ExtractSclSectionPins(sclText, "VAR_INPUT", FbPinSection.Input, info.Pins);
+            ExtractSclSectionPins(sclText, "VAR_OUTPUT", FbPinSection.Output, info.Pins);
+            ExtractSclSectionPins(sclText, "VAR_IN_OUT", FbPinSection.InOut, info.Pins);
+
+            foreach (var pin in info.Pins)
+                ApplySmartPinSuggestion(pin);
+
+            return info;
+        }
+
+        private static void ExtractSclSectionPins(string scl, string sectionKeyword, FbPinSection section, List<ParsedBlockPin> target)
+        {
+            var pattern = new Regex($@"\b{sectionKeyword}\b(.*?)\bEND_VAR\b", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            foreach (Match m in pattern.Matches(scl))
+            {
+                var lines = m.Groups[1].Value.Split(new[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (var rawLine in lines)
+                {
+                    string line = rawLine.Trim();
+                    if (string.IsNullOrEmpty(line) || line.StartsWith("//") || line.StartsWith("(*"))
+                        continue;
+
+                    string comment = string.Empty;
+                    int commentIdx = line.IndexOf("//", StringComparison.Ordinal);
+                    if (commentIdx >= 0)
+                    {
+                        comment = line.Substring(commentIdx + 2).Trim();
+                        line = line.Substring(0, commentIdx).Trim();
+                    }
+
+                    // 去除类似 { ExternalAccessible := 'False' } 的属性花括号
+                    line = Regex.Replace(line, @"\{.*?\}", string.Empty).Trim();
+                    var declMatch = Regex.Match(line, @"^""?([A-Za-z0-9_]+)""?\s*:\s*""?([A-Za-z0-9_]+)""?");
+                    if (declMatch.Success)
+                    {
+                        target.Add(new ParsedBlockPin
+                        {
+                            Name = declMatch.Groups[1].Value,
+                            Section = section,
+                            DataType = declMatch.Groups[2].Value,
+                            Comment = comment
+                        });
+                    }
+                }
+            }
+        }
+
+        private static ParsedExternalBlockInfo ParseSimaticMlBlockXml(string filePath, string xmlText)
+        {
+            var info = new ParsedExternalBlockInfo
+            {
+                SourceFilePath = filePath,
+                IsLadXml = true,
+                RawContent = xmlText
+            };
+
+            var doc = XDocument.Parse(xmlText);
+            var fbNode = doc.Descendants().FirstOrDefault(e => e.Name.LocalName == "SW.Blocks.FB" || e.Name.LocalName == "SW.Blocks.FC");
+            var nameNode = fbNode?.Descendants().FirstOrDefault(e => e.Name.LocalName == "Name");
+            info.FbName = nameNode?.Value ?? Path.GetFileNameWithoutExtension(filePath);
+
+            var sections = doc.Descendants().Where(e => e.Name.LocalName == "Section");
+            foreach (var sec in sections)
+            {
+                string secName = sec.Attribute("Name")?.Value ?? string.Empty;
+                FbPinSection? pinSec = null;
+                if (secName.Equals("Input", StringComparison.OrdinalIgnoreCase)) pinSec = FbPinSection.Input;
+                else if (secName.Equals("Output", StringComparison.OrdinalIgnoreCase)) pinSec = FbPinSection.Output;
+                else if (secName.Equals("InOut", StringComparison.OrdinalIgnoreCase)) pinSec = FbPinSection.InOut;
+
+                if (pinSec == null) continue;
+
+                foreach (var member in sec.Elements().Where(e => e.Name.LocalName == "Member"))
+                {
+                    string mName = member.Attribute("Name")?.Value ?? string.Empty;
+                    string mType = (member.Attribute("Datatype")?.Value ?? "Bool").Trim('"');
+                    string mComment = member.Descendants().FirstOrDefault(e => e.Name.LocalName == "MultiLanguageText")?.Value ?? string.Empty;
+
+                    var pin = new ParsedBlockPin
+                    {
+                        Name = mName,
+                        Section = pinSec.Value,
+                        DataType = mType,
+                        Comment = mComment
+                    };
+                    ApplySmartPinSuggestion(pin);
+                    info.Pins.Add(pin);
+                }
+            }
+
+            return info;
+        }
+
+        private static void ApplySmartPinSuggestion(ParsedBlockPin pin)
+        {
+            string lower = (pin.Name + " " + pin.Comment).ToLowerInvariant();
+            bool isBool = pin.DataType.Equals("Bool", StringComparison.OrdinalIgnoreCase);
+
+            if (pin.Section == FbPinSection.Input)
+            {
+                if (lower.Contains("auto") || lower.Contains("自动"))
+                {
+                    pin.SuggestedRoleMapping = "SystemSignal";
+                    pin.DefaultValueOrRoleName = "autoMode";
+                }
+                else if (lower.Contains("man") || lower.Contains("手动"))
+                {
+                    pin.SuggestedRoleMapping = "SystemSignal";
+                    pin.DefaultValueOrRoleName = "manualMode";
+                }
+                else if (lower.Contains("reset") || lower.Contains("rst") || lower.Contains("复位"))
+                {
+                    pin.SuggestedRoleMapping = "SystemSignal";
+                    pin.DefaultValueOrRoleName = "reset";
+                }
+                else if (lower.Contains("estop") || lower.Contains("interlock") || lower.Contains("急停") || lower.Contains("联锁"))
+                {
+                    pin.SuggestedRoleMapping = "SystemSignal";
+                    pin.DefaultValueOrRoleName = "eStopOk";
+                }
+                else if (isBool && (lower.Contains("sensor") || lower.Contains("home") || lower.Contains("work") || lower.Contains("fbk") || lower.Contains("fault") || lower.Contains("传感器") || lower.Contains("反馈") || lower.Contains("到位")))
+                {
+                    pin.SuggestedRoleMapping = "DI";
+                    pin.DefaultValueOrRoleName = QuickIoAllocator.SanitizeIdentifier(pin.Name);
+                }
+                else if (!isBool && (pin.DataType.Equals("Int", StringComparison.OrdinalIgnoreCase) || pin.DataType.Equals("Word", StringComparison.OrdinalIgnoreCase)))
+                {
+                    pin.SuggestedRoleMapping = "AI";
+                    pin.DefaultValueOrRoleName = QuickIoAllocator.SanitizeIdentifier(pin.Name);
+                }
+                else
+                {
+                    pin.SuggestedRoleMapping = "Constant";
+                    pin.DefaultValueOrRoleName = GetDefaultLiteralForType(pin.DataType);
+                }
+            }
+            else if (pin.Section == FbPinSection.Output)
+            {
+                if (isBool && (lower.Contains("valve") || lower.Contains("out") || lower.Contains("cmd") || lower.Contains("fwd") || lower.Contains("rev") || lower.Contains("阀") || lower.Contains("输出") || lower.Contains("启动")))
+                {
+                    pin.SuggestedRoleMapping = "DO";
+                    pin.DefaultValueOrRoleName = QuickIoAllocator.SanitizeIdentifier(pin.Name);
+                }
+                else if (!isBool && pin.DataType.Equals("Int", StringComparison.OrdinalIgnoreCase))
+                {
+                    pin.SuggestedRoleMapping = "AO";
+                    pin.DefaultValueOrRoleName = QuickIoAllocator.SanitizeIdentifier(pin.Name);
+                }
+                else
+                {
+                    pin.SuggestedRoleMapping = "Unconnected";
+                    pin.DefaultValueOrRoleName = string.Empty;
+                }
+            }
+            else
+            {
+                pin.SuggestedRoleMapping = "HmiStruct";
+                pin.DefaultValueOrRoleName = pin.DataType;
+            }
+        }
+
+        public static string GetDefaultLiteralForType(string dataType)
+        {
+            if (string.IsNullOrWhiteSpace(dataType)) return "FALSE";
+            switch (dataType.ToLowerInvariant())
+            {
+                case "bool": return "FALSE";
+                case "int":
+                case "dint":
+                case "uint":
+                case "usint":
+                case "sint": return "0";
+                case "word":
+                case "dword": return "16#0";
+                case "real":
+                case "lreal": return "0.0";
+                case "time": return "T#3S";
+                default: return "0";
+            }
+        }
+    }
+}

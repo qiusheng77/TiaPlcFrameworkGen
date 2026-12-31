@@ -1,0 +1,25 @@
+TYPE "typeCylinderCtrl"
+VERSION : 0.1
+   STRUCT
+      cmdManualWork : Bool;      // +0.0 HMI/上位机手动去动位请求
+      cmdManualHome : Bool;      // +0.1 HMI/上位机手动回原位请求
+      cmdAutoWork : Bool;        // +0.2 自动流程动位指令 (TRUE=去动位, FALSE=回原位)
+      bypassSensor : Bool;       // +0.3 传感器屏蔽虚拟到位开关
+      rsvCmd4 : Bool;
+      rsvCmd5 : Bool;
+      rsvCmd6 : Bool;
+      rsvCmd7 : Bool;
+      rsvByte1 : Byte;           // +1   偶数字节对齐填充
+      atHome : Bool;             // +2.0 原位到位状态
+      atWork : Bool;             // +2.1 动位到位状态
+      error : Bool;              // +2.2 气缸综合故障报警
+      outWorkState : Bool;       // +2.3 动位电磁阀输出状态镜像
+      outHomeState : Bool;       // +2.4 原位电磁阀输出状态镜像
+      rsvSt5 : Bool;
+      rsvSt6 : Bool;
+      rsvSt7 : Bool;
+      rsvByte3 : Byte;           // +3   偶数字节对齐填充
+      errorCode : Int;           // +4   0=正常, 1=去动位超时, 2=回原位超时, 3=双传感器同时亮故障
+      timeoutSec : Int := 5;     // +6   动作超时设定时间(秒)
+   END_STRUCT;
+END_TYPE

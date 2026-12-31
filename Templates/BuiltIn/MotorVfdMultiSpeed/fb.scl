@@ -1,0 +1,93 @@
+FUNCTION_BLOCK "FB_MotorVfdMultiSpeed"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_runFeedback : Bool;
+      i_faultInput : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_fwdOut : Bool;
+      o_revOut : Bool;
+      o_speedBit0 : Bool;
+      o_speedBit1 : Bool;
+      o_speedBit2 : Bool;
+      o_resetOut : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statHoldFwd : Bool := FALSE;
+      statHoldRev : Bool := FALSE;
+      statActiveSpeed : Byte := 0;
+   END_VAR
+BEGIN
+   #o_resetOut := #i_reset;
+   IF #i_reset AND NOT #i_faultInput THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_faultInput THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+   END_IF;
+
+   IF NOT #i_interlockOk OR #iq_ctrl.error THEN
+      #o_fwdOut := FALSE;
+      #o_revOut := FALSE;
+      #statActiveSpeed := 0;
+   ELSIF #i_autoMode THEN
+      #o_fwdOut := #iq_ctrl.cmdAutoRun AND NOT #iq_ctrl.cmdAutoRev;
+      #o_revOut := #iq_ctrl.cmdAutoRev AND NOT #iq_ctrl.cmdAutoRun;
+      IF #iq_ctrl.speedSelect = 0 THEN #iq_ctrl.speedSelect := 2; END_IF;
+      #statActiveSpeed := #iq_ctrl.speedSelect;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualStop THEN
+         #statHoldFwd := FALSE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStop := FALSE;
+      ELSIF #iq_ctrl.cmdManualStart THEN
+         #statHoldFwd := TRUE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      ELSIF #iq_ctrl.cmdManualRev THEN
+         #statHoldRev := TRUE;
+         #statHoldFwd := FALSE;
+         #iq_ctrl.cmdManualRev := FALSE;
+      END_IF;
+
+      #o_fwdOut := (#statHoldFwd OR #iq_ctrl.cmdManualJogFwd) AND NOT #iq_ctrl.cmdManualJogRev;
+      #o_revOut := (#statHoldRev OR #iq_ctrl.cmdManualJogRev) AND NOT #o_fwdOut;
+
+      // 点动固定走第 1 段低速，连续运行走选定段速
+      IF #iq_ctrl.cmdManualJogFwd OR #iq_ctrl.cmdManualJogRev THEN
+         #statActiveSpeed := 1;
+      ELSE
+         IF #iq_ctrl.speedSelect = 0 THEN #iq_ctrl.speedSelect := 1; END_IF;
+         #statActiveSpeed := #iq_ctrl.speedSelect;
+      END_IF;
+   ELSE
+      #o_fwdOut := FALSE;
+      #o_revOut := FALSE;
+      #statActiveSpeed := 0;
+   END_IF;
+
+   IF NOT #o_fwdOut AND NOT #o_revOut THEN
+      #statActiveSpeed := 0;
+   END_IF;
+
+   #o_speedBit0 := (#statActiveSpeed AND 16#01) <> 0;
+   #o_speedBit1 := (#statActiveSpeed AND 16#02) <> 0;
+   #o_speedBit2 := (#statActiveSpeed AND 16#04) <> 0;
+
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #iq_ctrl.error;
+   #iq_ctrl.isRunning := #i_runFeedback OR #o_fwdOut OR #o_revOut;
+   #iq_ctrl.isReversing := #o_revOut;
+END_FUNCTION_BLOCK

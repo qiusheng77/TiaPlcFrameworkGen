@@ -1,0 +1,39 @@
+{
+  "Id": "MotorSimple",
+  "Name": "单向电机 · 启保停+点动 (FB_MotorSimple)",
+  "Category": "电机与运动控制",
+  "Description": "标准接触器单向电机：支持自动运行、手动保持启停、手动按住点动(Jog)、接触器吸合反馈超时及热继过载保护。",
+  "SupportedMethods": [ "自动连续运行 (AutoRun)", "手动保持启停 (Start/Stop)", "手动点动 (JogFwd)", "吸合反馈超时诊断", "热继过载联锁" ],
+  "FbName": "FB_MotorSimple",
+  "UdtName": "typeMotorCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": {
+    "CmdManualWorkBit": "0.0",
+    "CmdManualHomeBit": "0.1",
+    "StatusHomeBit": "2.0",
+    "StatusWorkBit": "2.1",
+    "StatusErrorBit": "2.2",
+    "ValueByteOffset": 4,
+    "ValueDataType": "Int"
+  },
+  "DiSlots": [
+    { "Role": "runFeedback", "DisplayName": "接触器运行反馈", "Suffix": "RunFbk", "DataType": "Bool" },
+    { "Role": "faultInput", "DisplayName": "热继过载故障输入", "Suffix": "Fault", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "contactorOut", "DisplayName": "主接触器输出", "Suffix": "Run", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_runFeedback", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "runFeedback" },
+    { "PinName": "i_faultInput", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "faultInput" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotorCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_contactor", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "contactorOut" }
+  ]
+}

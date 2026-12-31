@@ -1,0 +1,26 @@
+TYPE "typeMotorCtrl"
+VERSION : 0.1
+   STRUCT
+      cmdManualStart : Bool;     // +0.0 手动正转保持启动
+      cmdManualStop : Bool;      // +0.1 手动停止
+      cmdAutoRun : Bool;         // +0.2 自动正转运行指令
+      cmdAutoRev : Bool;         // +0.3 自动反转运行指令
+      cmdManualJogFwd : Bool;    // +0.4 手动正转点动 (按住转、松手即停!)
+      cmdManualJogRev : Bool;    // +0.5 手动反转点动 (按住转、松手即停!)
+      cmdManualRev : Bool;       // +0.6 手动反转保持启动
+      cmdSpeedIdxBit0 : Bool;    // +0.7 多段速档位辅助位
+      speedSelect : Byte := 1;   // +1   多段速档位号 (0=停, 1=低速, 2=中速, 3=高速, 4..7=扩展速)
+      isReady : Bool;            // +2.0 电机无故障就绪
+      isRunning : Bool;          // +2.1 电机运行中状态
+      error : Bool;              // +2.2 电机综合故障报警
+      isReversing : Bool;        // +2.3 当前正在反转状态
+      atFwdLimit : Bool;         // +2.4 正向限位/满料到位触发
+      atRevLimit : Bool;         // +2.5 反向限位触发
+      inDeadbandWait : Bool;     // +2.6 正反转换向死区保护等待中
+      rsvSt7 : Bool;             // +2.7
+      rsvByte3 : Byte;           // +3   偶数字节对齐
+      errorCode : Int;           // +4   0=正常, 1=外部热继/变频器故障, 2=启动反馈超时, 3=卡料/堵转超时
+      setSpeedInt : Int := 250;  // +6   自动工作频率(0.1Hz单位, 250=25.0Hz, 500=50.0Hz)
+      actSpeedReal : Real;       // +8   当前实际输出频率/速度工程量 (总计严格 12 字节!)
+   END_STRUCT;
+END_TYPE

@@ -1,0 +1,16 @@
+<Application x:Class="TiaPlcGen.Desktop.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="Themes/ModernStyles.xaml"/>
+            </ResourceDictionary.MergedDictionaries>
+
+            <!-- 兼容子弹窗中使用的别名引用 -->
+            <Style x:Key="PrimaryBlueButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}"/>
+            <Style x:Key="SoftAddIoButton" TargetType="Button" BasedOn="{StaticResource SoftAccentButton}"/>
+            <Style x:Key="SoftDangerButton" TargetType="Button" BasedOn="{StaticResource DangerGhostButton}"/>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

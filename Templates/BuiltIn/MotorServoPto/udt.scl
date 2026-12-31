@@ -1,0 +1,29 @@
+TYPE "typeServoAxisCtrl"
+VERSION : 0.1
+   STRUCT
+      cmdPowerOn : Bool := TRUE; // +0.0 伺服上使能请求 (Power ON)
+      cmdStopHalt : Bool;        // +0.1 运动暂停/减速停止
+      cmdHome : Bool;            // +0.2 触发回原点方法 (Homing)
+      cmdMoveAbs : Bool;         // +0.3 触发绝对定位方法 (MoveAbsolute)
+      cmdMoveRel : Bool;         // +0.4 触发相对定位方法 (MoveRelative)
+      cmdJogFwd : Bool;          // +0.5 手动正向点动 (Jog+)
+      cmdJogRev : Bool;          // +0.6 手动反向点动 (Jog-)
+      cmdSetZero : Bool;         // +0.7 设当前位置为零点
+      axisMode : Byte;           // +1   当前模式编码
+      isEnabled : Bool;          // +2.0 伺服已使能就绪
+      isMoving : Bool;           // +2.1 轴正在运动中
+      error : Bool;              // +2.2 伺服综合故障报警
+      isHomed : Bool;            // +2.3 轴已完成回零
+      inPosition : Bool;         // +2.4 目标位置到达 (InPosition)
+      atPosLimit : Bool;         // +2.5 正限位开关触发
+      atNegLimit : Bool;         // +2.6 负限位开关触发
+      brakeReleased : Bool;      // +2.7 抱闸松开状态
+      rsvByte3 : Byte;           // +3
+      errorCode : Int;           // +4   0=正常, 1=驱动器报警, 2=正限位, 3=负限位, 4=未回原禁止绝对定位
+      jogSpeedInt : Int := 20;   // +6   手动点动速度 (mm/s)
+      targetPos : Real := 0.0;   // +8   目标绝对坐标或相对增量 (mm)
+      targetVel : Real := 100.0; // +12  自动定位目标速度 (mm/s)
+      actualPos : Real := 0.0;   // +16  当前实际位置 (mm)
+      actualVel : Real := 0.0;   // +20  当前实际速度 (mm/s)
+   END_STRUCT;
+END_TYPE

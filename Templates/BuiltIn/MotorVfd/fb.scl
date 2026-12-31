@@ -1,0 +1,102 @@
+FUNCTION_BLOCK "FB_MotorVfd"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_runFeedback : Bool;
+      i_faultInput : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_fwdOut : Bool;
+      o_revOut : Bool;
+      o_faultResetOut : Bool;
+      o_speedRawAo : Int;        // S7-1200 标准 0..27648 模拟量输出码值
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statHoldFwd : Bool := FALSE;
+      statHoldRev : Bool := FALSE;
+      statReqFwd : Bool := FALSE;
+      statReqRev : Bool := FALSE;
+      statTargetFreq01Hz : Int := 0;
+      statRampedFreq01Hz : Real := 0.0;
+   END_VAR
+BEGIN
+   #o_faultResetOut := #i_reset;
+   IF #i_reset AND NOT #i_faultInput THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_faultInput THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+   END_IF;
+
+   IF NOT #i_interlockOk OR #iq_ctrl.error THEN
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+      #statReqFwd := FALSE;
+      #statReqRev := FALSE;
+   ELSIF #i_autoMode THEN
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+      #statReqFwd := #iq_ctrl.cmdAutoRun AND NOT #iq_ctrl.cmdAutoRev;
+      #statReqRev := #iq_ctrl.cmdAutoRev AND NOT #iq_ctrl.cmdAutoRun;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualStop THEN
+         #statHoldFwd := FALSE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStop := FALSE;
+      ELSIF #iq_ctrl.cmdManualStart THEN
+         #statHoldFwd := TRUE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      ELSIF #iq_ctrl.cmdManualRev THEN
+         #statHoldRev := TRUE;
+         #statHoldFwd := FALSE;
+         #iq_ctrl.cmdManualRev := FALSE;
+      END_IF;
+      #statReqFwd := (#statHoldFwd OR #iq_ctrl.cmdManualJogFwd) AND NOT #iq_ctrl.cmdManualJogRev;
+      #statReqRev := (#statHoldRev OR #iq_ctrl.cmdManualJogRev) AND NOT #iq_ctrl.cmdManualJogFwd;
+   END_IF;
+
+   #o_fwdOut := #statReqFwd AND #i_interlockOk AND NOT #iq_ctrl.error;
+   #o_revOut := #statReqRev AND #i_interlockOk AND NOT #iq_ctrl.error AND NOT #o_fwdOut;
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #iq_ctrl.error;
+   #iq_ctrl.isRunning := #i_runFeedback OR #o_fwdOut OR #o_revOut;
+   #iq_ctrl.isReversing := #o_revOut;
+
+   // 点动时默认采用 10.0Hz (100) 安全低速点动，连续运行时采用设定频率 setSpeedInt (0..500)
+   IF #iq_ctrl.setSpeedInt < 0 THEN #iq_ctrl.setSpeedInt := 0; END_IF;
+   IF #iq_ctrl.setSpeedInt > 500 THEN #iq_ctrl.setSpeedInt := 500; END_IF;
+
+   IF (#iq_ctrl.cmdManualJogFwd OR #iq_ctrl.cmdManualJogRev) AND #i_manualMode THEN
+      #statTargetFreq01Hz := 100;
+   ELSIF #o_fwdOut OR #o_revOut THEN
+      #statTargetFreq01Hz := #iq_ctrl.setSpeedInt;
+   ELSE
+      #statTargetFreq01Hz := 0;
+   END_IF;
+
+   // 平滑斜坡加速/减速过渡
+   IF #statRampedFreq01Hz < INT_TO_REAL(#statTargetFreq01Hz) THEN
+      #statRampedFreq01Hz := #statRampedFreq01Hz + 10.0;
+      IF #statRampedFreq01Hz > INT_TO_REAL(#statTargetFreq01Hz) THEN
+         #statRampedFreq01Hz := INT_TO_REAL(#statTargetFreq01Hz);
+      END_IF;
+   ELSIF #statRampedFreq01Hz > INT_TO_REAL(#statTargetFreq01Hz) THEN
+      #statRampedFreq01Hz := #statRampedFreq01Hz - 15.0;
+      IF #statRampedFreq01Hz < 0.0 THEN #statRampedFreq01Hz := 0.0; END_IF;
+   END_IF;
+
+   #iq_ctrl.actSpeedReal := #statRampedFreq01Hz / 10.0;
+   #o_speedRawAo := REAL_TO_INT((#statRampedFreq01Hz / 500.0) * 27648.0);
+END_FUNCTION_BLOCK

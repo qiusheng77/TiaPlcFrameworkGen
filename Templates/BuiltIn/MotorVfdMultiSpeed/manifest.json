@@ -1,0 +1,49 @@
+{
+  "Id": "MotorVfdMultiSpeed",
+  "Name": "变频电机 · 7段速端子调速 (FB_MotorVfdMultiSpeed)",
+  "Category": "电机与运动控制",
+  "Description": "免模拟量模块的多段速变频控制：通过 3 个多段速 DO 端子二进制组合输出 1~7 段预设速度（低速爬行/中速/高速/点动速），含正反转与故障复位。",
+  "SupportedMethods": [ "1~7段速二进制编码切换", "低速爬行/中速/高速预设", "手动独立第4段点动速", "正反转端子互锁", "变频故障复位输出" ],
+  "FbName": "FB_MotorVfdMultiSpeed",
+  "UdtName": "typeMotorCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": {
+    "CmdManualWorkBit": "0.0",
+    "CmdManualHomeBit": "0.1",
+    "StatusHomeBit": "2.0",
+    "StatusWorkBit": "2.1",
+    "StatusErrorBit": "2.2",
+    "ValueByteOffset": 4,
+    "ValueDataType": "Int"
+  },
+  "DiSlots": [
+    { "Role": "runFeedback", "DisplayName": "变频器运行反馈", "Suffix": "RunFbk", "DataType": "Bool" },
+    { "Role": "faultInput", "DisplayName": "变频器故障报警", "Suffix": "Fault", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "fwdOutput", "DisplayName": "正转端子 STF", "Suffix": "Fwd", "DataType": "Bool" },
+    { "Role": "revOutput", "DisplayName": "反转端子 STR", "Suffix": "Rev", "DataType": "Bool" },
+    { "Role": "speedBit0", "DisplayName": "多段速端子1 (RL/S1)", "Suffix": "SpdB0", "DataType": "Bool" },
+    { "Role": "speedBit1", "DisplayName": "多段速端子2 (RM/S2)", "Suffix": "SpdB1", "DataType": "Bool" },
+    { "Role": "speedBit2", "DisplayName": "多段速端子3 (RH/S3)", "Suffix": "SpdB2", "DataType": "Bool" },
+    { "Role": "resetOutput", "DisplayName": "故障复位端子 RES", "Suffix": "Rst", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_runFeedback", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "runFeedback" },
+    { "PinName": "i_faultInput", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "faultInput" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotorCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_fwdOut", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "fwdOutput" },
+    { "PinName": "o_revOut", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "revOutput" },
+    { "PinName": "o_speedBit0", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "speedBit0" },
+    { "PinName": "o_speedBit1", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "speedBit1" },
+    { "PinName": "o_speedBit2", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "speedBit2" },
+    { "PinName": "o_resetOut", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "resetOutput" }
+  ]
+}

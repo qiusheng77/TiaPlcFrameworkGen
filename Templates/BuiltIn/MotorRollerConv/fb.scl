@@ -1,0 +1,91 @@
+FUNCTION_BLOCK "FB_MotorRollerConv"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_entrySensor : Bool;      // 入口进料光电
+      i_arriveSensor : Bool;     // 末端满料到位光电
+      i_driverError : Bool;      // 滚筒驱动卡故障
+   END_VAR
+   VAR_OUTPUT 
+      o_run : Bool;
+      o_dirRev : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statFeeding : Bool := FALSE;
+      statHoldFwd : Bool := FALSE;
+      instJamTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+   VAR_TEMP 
+      tempRun : Bool;
+      tempDirRev : Bool;
+   END_VAR
+BEGIN
+   #tempRun := FALSE;
+   #tempDirRev := FALSE;
+
+   IF #i_reset AND NOT #i_driverError THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_driverError THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+      #statFeeding := FALSE;
+   END_IF;
+
+   #iq_ctrl.atFwdLimit := #i_arriveSensor;
+
+   IF NOT #i_interlockOk OR #iq_ctrl.error THEN
+      #tempRun := FALSE;
+      #tempDirRev := FALSE;
+      #statFeeding := FALSE;
+      #statHoldFwd := FALSE;
+   ELSIF #i_autoMode THEN
+      // 自动积放逻辑：入口感应到工件且末端未满料时自动接料；末端到位即停；当外部置位 cmdAutoRun 时放行出站！
+      IF #i_entrySensor AND NOT #i_arriveSensor THEN
+         #statFeeding := TRUE;
+      END_IF;
+      IF #i_arriveSensor AND NOT #iq_ctrl.cmdAutoRun THEN
+         #statFeeding := FALSE;
+      END_IF;
+      #tempDirRev := #iq_ctrl.cmdAutoRev;
+      #tempRun := #statFeeding OR #iq_ctrl.cmdAutoRun OR #iq_ctrl.cmdAutoRev;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualStop THEN
+         #statHoldFwd := FALSE;
+         #iq_ctrl.cmdManualStop := FALSE;
+      ELSIF #iq_ctrl.cmdManualStart THEN
+         #statHoldFwd := TRUE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      END_IF;
+      #tempDirRev := #iq_ctrl.cmdManualJogRev;
+      #tempRun := #statHoldFwd OR #iq_ctrl.cmdManualJogFwd OR #iq_ctrl.cmdManualJogRev;
+   ELSE
+      #tempRun := FALSE;
+      #tempDirRev := FALSE;
+      #statFeeding := FALSE;
+      #statHoldFwd := FALSE;
+   END_IF;
+
+   // 卡料超时检测：持续转动 15 秒仍未到达或离开时报警
+   #instJamTimer(IN := #tempRun AND #i_autoMode, PT := T#15S);
+   IF #instJamTimer.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 3;
+      #tempRun := FALSE;
+   END_IF;
+
+   #o_run := #tempRun;
+   #o_dirRev := #tempDirRev;
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #iq_ctrl.error;
+   #iq_ctrl.isRunning := #tempRun;
+   #iq_ctrl.isReversing := #tempDirRev;
+END_FUNCTION_BLOCK

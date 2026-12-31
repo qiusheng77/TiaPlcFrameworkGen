@@ -1,0 +1,43 @@
+{
+  "Id": "MotorDirectReversible",
+  "Name": "正反转电机 · 换向死区互锁+限位 (FB_MotorDirectRev)",
+  "Category": "电机与运动控制",
+  "Description": "双接触器正反转异步电机：内置 500ms 正反转换向死区延时防电弧相间短路、正反硬限位开关到位自动停机、正反手动点动与过载联锁。",
+  "SupportedMethods": [ "自动正反转 (AutoFwd/Rev)", "手动正反点动 (Jog+/Jog-)", "500ms换向死区防短路", "正反限位到位自动停机", "热继过载保护" ],
+  "FbName": "FB_MotorDirectRev",
+  "UdtName": "typeMotorCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": {
+    "CmdManualWorkBit": "0.0",
+    "CmdManualHomeBit": "0.1",
+    "StatusHomeBit": "2.0",
+    "StatusWorkBit": "2.1",
+    "StatusErrorBit": "2.2",
+    "ValueByteOffset": 4,
+    "ValueDataType": "Int"
+  },
+  "DiSlots": [
+    { "Role": "fwdLimit", "DisplayName": "正向/上限位开关", "Suffix": "FwdLim", "DataType": "Bool" },
+    { "Role": "revLimit", "DisplayName": "反向/下限位开关", "Suffix": "RevLim", "DataType": "Bool" },
+    { "Role": "faultInput", "DisplayName": "热继电器过载故障", "Suffix": "Fault", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "fwdContactor", "DisplayName": "正转接触器 KM1", "Suffix": "KM_Fwd", "DataType": "Bool" },
+    { "Role": "revContactor", "DisplayName": "反转接触器 KM2", "Suffix": "KM_Rev", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_fwdLimit", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "fwdLimit" },
+    { "PinName": "i_revLimit", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "revLimit" },
+    { "PinName": "i_faultInput", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "faultInput" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotorCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_fwdContactor", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "fwdContactor" },
+    { "PinName": "o_revContactor", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "revContactor" }
+  ]
+}

@@ -1,0 +1,150 @@
+FUNCTION_BLOCK "FB_ServoAxisPto"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_homeSwitch : Bool;
+      i_limitPos : Bool;
+      i_limitNeg : Bool;
+      i_servoAlarm : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_servoEnable : Bool;
+      o_brakeRelease : Bool;
+      o_alarmReset : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_axis : "typeServoAxisCtrl";
+   END_VAR
+   VAR 
+      statGoalPos : Real := 0.0;
+      statMoving : Bool := FALSE;
+      statHoming : Bool := FALSE;
+      instBrakeDelay {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   REGION 01_报警诊断与复位方法
+      #o_alarmReset := #i_reset;
+      #iq_axis.atPosLimit := #i_limitPos;
+      #iq_axis.atNegLimit := #i_limitNeg;
+
+      IF #i_reset AND NOT #i_servoAlarm THEN
+         #iq_axis.error := FALSE;
+         #iq_axis.errorCode := 0;
+      END_IF;
+
+      IF #i_servoAlarm THEN
+         #iq_axis.error := TRUE;
+         #iq_axis.errorCode := 1;
+         #statMoving := FALSE;
+         #statHoming := FALSE;
+      END_IF;
+   END_REGION
+
+   REGION 02_伺服使能与垂直轴抱闸安全时序联动
+      #o_servoEnable := #iq_axis.cmdPowerOn AND #i_interlockOk AND NOT #i_servoAlarm;
+      // 使能稳定 150ms 后才松开抱闸，失能立即锁紧抱闸防止Z轴溜车！
+      #instBrakeDelay(IN := #o_servoEnable, PT := T#150MS);
+      #o_brakeRelease := #o_servoEnable AND #instBrakeDelay.Q;
+      #iq_axis.isEnabled := #o_brakeRelease;
+      #iq_axis.brakeReleased := #o_brakeRelease;
+   END_REGION
+
+   REGION 03_回原_点动_绝对定位_相对步进_暂停方法调度
+      IF NOT #iq_axis.isEnabled OR #iq_axis.cmdStopHalt THEN
+         #statMoving := FALSE;
+         #statHoming := FALSE;
+         #iq_axis.cmdStopHalt := FALSE;
+         #iq_axis.actualVel := 0.0;
+      ELSE
+         // 设当前位置为零点
+         IF #iq_axis.cmdSetZero THEN
+            #iq_axis.actualPos := 0.0;
+            #statGoalPos := 0.0;
+            #iq_axis.isHomed := TRUE;
+            #iq_axis.cmdSetZero := FALSE;
+         END_IF;
+
+         // 主动回原点方法
+         IF #iq_axis.cmdHome THEN
+            #statHoming := TRUE;
+            #statMoving := FALSE;
+            #iq_axis.cmdHome := FALSE;
+         END_IF;
+
+         IF #statHoming THEN
+            IF #i_homeSwitch OR #i_limitNeg THEN
+               #iq_axis.actualPos := 0.0;
+               #statGoalPos := 0.0;
+               #iq_axis.isHomed := TRUE;
+               #statHoming := FALSE;
+               #iq_axis.actualVel := 0.0;
+            ELSE
+               #iq_axis.actualVel := -REAL_TO_INT(#iq_axis.jogSpeedInt);
+               #iq_axis.actualPos := #iq_axis.actualPos - 0.5;
+            END_IF;
+         ELSIF #i_manualMode AND (#iq_axis.cmdJogFwd OR #iq_axis.cmdJogRev) THEN
+            // 手动正反点动方法
+            IF #iq_axis.cmdJogFwd AND NOT #i_limitPos THEN
+               #iq_axis.actualVel := INT_TO_REAL(#iq_axis.jogSpeedInt);
+               #iq_axis.actualPos := #iq_axis.actualPos + (#iq_axis.actualVel * 0.02);
+               #statGoalPos := #iq_axis.actualPos;
+            ELSIF #iq_axis.cmdJogRev AND NOT #i_limitNeg THEN
+               #iq_axis.actualVel := -INT_TO_REAL(#iq_axis.jogSpeedInt);
+               #iq_axis.actualPos := #iq_axis.actualPos + (#iq_axis.actualVel * 0.02);
+               #statGoalPos := #iq_axis.actualPos;
+            ELSE
+               #iq_axis.actualVel := 0.0;
+            END_IF;
+         ELSE
+            // 绝对位置定位方法 (MoveAbsolute)
+            IF #iq_axis.cmdMoveAbs THEN
+               IF NOT #iq_axis.isHomed THEN
+                  #iq_axis.error := TRUE;
+                  #iq_axis.errorCode := 4;
+               ELSE
+                  #statGoalPos := #iq_axis.targetPos;
+                  #statMoving := TRUE;
+               END_IF;
+               #iq_axis.cmdMoveAbs := FALSE;
+            END_IF;
+
+            // 相对定长步进方法 (MoveRelative)
+            IF #iq_axis.cmdMoveRel THEN
+               #statGoalPos := #iq_axis.actualPos + #iq_axis.targetPos;
+               #statMoving := TRUE;
+               #iq_axis.cmdMoveRel := FALSE;
+            END_IF;
+
+            // 插补逼近目标位置 (接入 S7-1200 TO_PositioningAxis 时可直接绑定 MC_MoveAbsolute / MC_MoveRelative)
+            IF #statMoving THEN
+               IF (#statGoalPos > #iq_axis.actualPos) AND #i_limitPos THEN
+                  #iq_axis.error := TRUE;
+                  #iq_axis.errorCode := 2;
+                  #statMoving := FALSE;
+               ELSIF (#statGoalPos < #iq_axis.actualPos) AND #i_limitNeg THEN
+                  #iq_axis.error := TRUE;
+                  #iq_axis.errorCode := 3;
+                  #statMoving := FALSE;
+               ELSIF ABS(#statGoalPos - #iq_axis.actualPos) <= 0.5 THEN
+                  #iq_axis.actualPos := #statGoalPos;
+                  #iq_axis.actualVel := 0.0;
+                  #statMoving := FALSE;
+               ELSIF #statGoalPos > #iq_axis.actualPos THEN
+                  #iq_axis.actualVel := #iq_axis.targetVel;
+                  #iq_axis.actualPos := #iq_axis.actualPos + (#iq_axis.targetVel * 0.01);
+               ELSE
+                  #iq_axis.actualVel := -#iq_axis.targetVel;
+                  #iq_axis.actualPos := #iq_axis.actualPos - (#iq_axis.targetVel * 0.01);
+               END_IF;
+            END_IF;
+         END_IF;
+      END_IF;
+
+      #iq_axis.isMoving := #statMoving OR #statHoming OR (#i_manualMode AND (#iq_axis.cmdJogFwd OR #iq_axis.cmdJogRev));
+      #iq_axis.inPosition := #iq_axis.isHomed AND NOT #iq_axis.isMoving AND (ABS(#iq_axis.targetPos - #iq_axis.actualPos) <= 0.05);
+   END_REGION
+END_FUNCTION_BLOCK

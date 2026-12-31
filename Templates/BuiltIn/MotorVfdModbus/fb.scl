@@ -1,0 +1,78 @@
+FUNCTION_BLOCK "FB_MotorVfdModbus"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_safeReady : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_mbControlWord : Word;    // 标准变频器通讯控制字 (如 16#0001=正转, 16#0002=反转, 16#0005=停机, 16#0007=故障复位)
+      o_mbFreqWord : Int;        // 通讯给定频率字 (0..5000 对应 0.00..50.00Hz)
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statHoldFwd : Bool := FALSE;
+      statHoldRev : Bool := FALSE;
+      statFwd : Bool := FALSE;
+      statRev : Bool := FALSE;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF NOT #i_interlockOk THEN
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+      #statFwd := FALSE;
+      #statRev := FALSE;
+   ELSIF #i_autoMode THEN
+      #statFwd := #iq_ctrl.cmdAutoRun AND NOT #iq_ctrl.cmdAutoRev;
+      #statRev := #iq_ctrl.cmdAutoRev AND NOT #iq_ctrl.cmdAutoRun;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualStop THEN
+         #statHoldFwd := FALSE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStop := FALSE;
+      ELSIF #iq_ctrl.cmdManualStart THEN
+         #statHoldFwd := TRUE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      ELSIF #iq_ctrl.cmdManualRev THEN
+         #statHoldRev := TRUE;
+         #statHoldFwd := FALSE;
+         #iq_ctrl.cmdManualRev := FALSE;
+      END_IF;
+      #statFwd := (#statHoldFwd OR #iq_ctrl.cmdManualJogFwd) AND NOT #iq_ctrl.cmdManualJogRev;
+      #statRev := (#statHoldRev OR #iq_ctrl.cmdManualJogRev) AND NOT #statFwd;
+   END_IF;
+
+   IF #i_reset THEN
+      #o_mbControlWord := 16#0007;
+   ELSIF #statFwd THEN
+      #o_mbControlWord := 16#0001;
+   ELSIF #statRev THEN
+      #o_mbControlWord := 16#0002;
+   ELSE
+      #o_mbControlWord := 16#0005;
+   END_IF;
+
+   IF (#iq_ctrl.cmdManualJogFwd OR #iq_ctrl.cmdManualJogRev) AND #i_manualMode THEN
+      #o_mbFreqWord := 1000; // 10.00Hz
+   ELSIF #statFwd OR #statRev THEN
+      #o_mbFreqWord := #iq_ctrl.setSpeedInt * 10;
+   ELSE
+      #o_mbFreqWord := 0;
+   END_IF;
+
+   #iq_ctrl.isReady := #i_interlockOk AND #i_safeReady AND NOT #iq_ctrl.error;
+   #iq_ctrl.isRunning := #statFwd OR #statRev;
+   #iq_ctrl.isReversing := #statRev;
+   #iq_ctrl.actSpeedReal := INT_TO_REAL(#o_mbFreqWord) / 100.0;
+END_FUNCTION_BLOCK

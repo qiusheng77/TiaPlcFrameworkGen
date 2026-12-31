@@ -1,0 +1,26 @@
+TYPE "typeMotorCtrl"
+VERSION : 0.1
+   STRUCT
+      cmdManualStart : Bool;
+      cmdManualStop : Bool;
+      cmdAutoRun : Bool;
+      cmdAutoRev : Bool;
+      cmdManualJogFwd : Bool;
+      cmdManualJogRev : Bool;
+      cmdManualRev : Bool;
+      cmdSpeedIdxBit0 : Bool;
+      speedSelect : Byte := 1;
+      isReady : Bool;
+      isRunning : Bool;
+      error : Bool;
+      isReversing : Bool;
+      atFwdLimit : Bool;
+      atRevLimit : Bool;
+      inDeadbandWait : Bool;
+      rsvSt7 : Bool;
+      rsvByte3 : Byte;
+      errorCode : Int;
+      setSpeedInt : Int := 250;
+      actSpeedReal : Real;
+   END_STRUCT;
+END_TYPE

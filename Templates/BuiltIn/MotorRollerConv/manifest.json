@@ -1,0 +1,43 @@
+{
+  "Id": "MotorRollerConv",
+  "Name": "电动滚筒 · 光电自动积放输送 (FB_MotorRollerConv)",
+  "Category": "电机与运动控制",
+  "Description": "24V 直流无刷电动滚筒/分段输送线控制：内置自动进料接料、到位满料光电自动停机、下游允许放行出料、卡料堵塞超时报警及手动正反转点动清线。",
+  "SupportedMethods": [ "自动接料进站 (FeedIn)", "满料光电到位自停", "下游联锁放行出料 (Release)", "卡料堵塞超时检测", "手动正反清线点动 (Jog±)" ],
+  "FbName": "FB_MotorRollerConv",
+  "UdtName": "typeMotorCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": {
+    "CmdManualWorkBit": "0.0",
+    "CmdManualHomeBit": "0.1",
+    "StatusHomeBit": "2.0",
+    "StatusWorkBit": "2.1",
+    "StatusErrorBit": "2.2",
+    "ValueByteOffset": 4,
+    "ValueDataType": "Int"
+  },
+  "DiSlots": [
+    { "Role": "entrySensor", "DisplayName": "流道入口进料光电", "Suffix": "InPh", "DataType": "Bool" },
+    { "Role": "arriveSensor", "DisplayName": "流道末端到位光电", "Suffix": "ArrPh", "DataType": "Bool" },
+    { "Role": "driverError", "DisplayName": "滚筒驱动卡报警反馈", "Suffix": "Err", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "runOut", "DisplayName": "电动滚筒运行启动", "Suffix": "Run", "DataType": "Bool" },
+    { "Role": "dirRevOut", "DisplayName": "电动滚筒反转方向", "Suffix": "DirRev", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_entrySensor", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "entrySensor" },
+    { "PinName": "i_arriveSensor", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "arriveSensor" },
+    { "PinName": "i_driverError", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "driverError" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotorCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_run", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "runOut" },
+    { "PinName": "o_dirRev", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "dirRevOut" }
+  ]
+}

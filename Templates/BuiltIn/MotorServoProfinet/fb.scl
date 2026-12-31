@@ -1,0 +1,66 @@
+FUNCTION_BLOCK "FB_ServoAxisPN"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_refZeroSensor : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_brakeAux : Bool;
+      o_pnModePos : Int;         // 111报文 / SINA_POS 模式字: 1=相对定位, 2=绝对定位, 4=回零, 7=正向点动, 8=反向点动
+      o_pnExecute : Bool;        // 定位触发脉冲
+   END_VAR
+   VAR_IN_OUT 
+      iq_axis : "typeServoAxisCtrl";
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_axis.error := FALSE;
+      #iq_axis.errorCode := 0;
+   END_IF;
+
+   #iq_axis.isEnabled := #iq_axis.cmdPowerOn AND #i_interlockOk AND NOT #iq_axis.error;
+   #o_brakeAux := #iq_axis.isEnabled;
+   #iq_axis.brakeReleased := #o_brakeAux;
+   #o_pnModePos := 0;
+   #o_pnExecute := FALSE;
+
+   IF #iq_axis.isEnabled THEN
+      IF #iq_axis.cmdSetZero THEN
+         #iq_axis.actualPos := 0.0;
+         #iq_axis.isHomed := TRUE;
+         #iq_axis.cmdSetZero := FALSE;
+      ELSIF #iq_axis.cmdHome THEN
+         #o_pnModePos := 4;
+         #o_pnExecute := TRUE;
+         #iq_axis.isHomed := TRUE;
+         #iq_axis.actualPos := 0.0;
+         #iq_axis.cmdHome := FALSE;
+      ELSIF #i_manualMode AND #iq_axis.cmdJogFwd THEN
+         #o_pnModePos := 7;
+         #iq_axis.isMoving := TRUE;
+      ELSIF #i_manualMode AND #iq_axis.cmdJogRev THEN
+         #o_pnModePos := 8;
+         #iq_axis.isMoving := TRUE;
+      ELSIF #iq_axis.cmdMoveAbs THEN
+         #o_pnModePos := 2;
+         #o_pnExecute := TRUE;
+         #iq_axis.actualPos := #iq_axis.targetPos;
+         #iq_axis.cmdMoveAbs := FALSE;
+      ELSIF #iq_axis.cmdMoveRel THEN
+         #o_pnModePos := 1;
+         #o_pnExecute := TRUE;
+         #iq_axis.actualPos := #iq_axis.actualPos + #iq_axis.targetPos;
+         #iq_axis.cmdMoveRel := FALSE;
+      ELSE
+         #iq_axis.isMoving := FALSE;
+      END_IF;
+   ELSE
+      #iq_axis.isMoving := FALSE;
+   END_IF;
+
+   #iq_axis.inPosition := #iq_axis.isHomed AND NOT #iq_axis.isMoving AND (ABS(#iq_axis.targetPos - #iq_axis.actualPos) <= 0.05);
+END_FUNCTION_BLOCK

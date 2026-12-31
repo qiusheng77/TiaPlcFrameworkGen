@@ -1,0 +1,41 @@
+{
+  "Id": "CylinderDouble",
+  "Name": "双电控气缸 (FB_CylinderDouble)",
+  "Category": "气动执行器",
+  "Description": "标准双线圈电磁阀气缸控制：含手自动互锁、原位/动位传感器反馈、双限位异常检测、动作超时报警与传感器屏蔽功能。",
+  "SupportedMethods": [ "自动伸出/缩回", "手动双阀互锁点动", "动作超时诊断", "双限位冲突检测", "传感器屏蔽空跑" ],
+  "FbName": "FB_CylinderDouble",
+  "UdtName": "typeCylinderCtrl",
+  "NonOptimizedByteSize": 8,
+  "ErrorStatusField": "error",
+  "DebugOffsets": {
+    "CmdManualWorkBit": "0.0",
+    "CmdManualHomeBit": "0.1",
+    "StatusHomeBit": "2.0",
+    "StatusWorkBit": "2.1",
+    "StatusErrorBit": "2.2",
+    "ValueByteOffset": 4,
+    "ValueDataType": "Int"
+  },
+  "DiSlots": [
+    { "Role": "homeSensor", "DisplayName": "原位磁性开关", "Suffix": "Home", "DataType": "Bool" },
+    { "Role": "workSensor", "DisplayName": "动位磁性开关", "Suffix": "Work", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "homeValve", "DisplayName": "缩回原位电磁阀", "Suffix": "ToHome", "DataType": "Bool" },
+    { "Role": "workValve", "DisplayName": "伸出动位电磁阀", "Suffix": "ToWork", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_homeSensor", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "homeSensor" },
+    { "PinName": "i_workSensor", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "workSensor" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeCylinderCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_homeValve", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "homeValve" },
+    { "PinName": "o_workValve", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "workValve" }
+  ]
+}

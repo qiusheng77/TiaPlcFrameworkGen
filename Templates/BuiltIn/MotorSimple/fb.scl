@@ -1,0 +1,68 @@
+FUNCTION_BLOCK "FB_MotorSimple"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_runFeedback : Bool;
+      i_faultInput : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_contactor : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statHoldRun : Bool := FALSE;
+      statFinalDrive : Bool := FALSE;
+      instFbkTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #i_reset AND NOT #i_faultInput THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_faultInput THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+      #statHoldRun := FALSE;
+   END_IF;
+
+   IF NOT #i_interlockOk OR #iq_ctrl.error THEN
+      #statHoldRun := FALSE;
+      #statFinalDrive := FALSE;
+   ELSIF #i_autoMode THEN
+      #statHoldRun := FALSE;
+      #statFinalDrive := #iq_ctrl.cmdAutoRun;
+      #iq_ctrl.cmdManualStart := FALSE;
+      #iq_ctrl.cmdManualStop := FALSE;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualStop THEN
+         #statHoldRun := FALSE;
+         #iq_ctrl.cmdManualStop := FALSE;
+      ELSIF #iq_ctrl.cmdManualStart THEN
+         #statHoldRun := TRUE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      END_IF;
+      // 支持手动保持运行 或 手动按住点动(Jog)
+      #statFinalDrive := #statHoldRun OR #iq_ctrl.cmdManualJogFwd;
+   ELSE
+      #statFinalDrive := FALSE;
+   END_IF;
+
+   #instFbkTimer(IN := #statFinalDrive AND NOT #i_runFeedback, PT := T#3S);
+   IF #instFbkTimer.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 2;
+      #statHoldRun := FALSE;
+      #statFinalDrive := FALSE;
+   END_IF;
+
+   #o_contactor := #statFinalDrive AND #i_interlockOk AND NOT #iq_ctrl.error;
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #iq_ctrl.error;
+   #iq_ctrl.isRunning := #i_runFeedback OR #o_contactor;
+END_FUNCTION_BLOCK

@@ -1,0 +1,58 @@
+<Window x:Class="TiaPlcGen.Desktop.QuickIoWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="模块隔离映射信号规范化与批量导入" Height="500" Width="640"
+        WindowStartupLocation="CenterOwner" Background="{StaticResource CanvasBgBrush}"
+        FontFamily="Microsoft YaHei UI" TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+    <Grid Margin="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="14"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="16"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="18">
+            <StackPanel>
+                <TextBlock Text="模块隔离映射块 (DB_IO_StXX) 信号字段名规范化" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,6"/>
+                <TextBlock x:Name="LblPlcScopeHint"
+                           Text="框架不直接关联物理 %I/%Q 地址，各工位信号均生成于独立隔离块 DB_IO_StXX 的 DigIn/DigOut/AnaIn/AnaOut 结构中，用户随后在 FC_StXX_MapIn/Out 中自行映射现场 IO。"
+                           FontSize="12" Foreground="{StaticResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,0,0,14"/>
+                <StackPanel Orientation="Horizontal">
+                    <Button Content="一键补齐/规范当前 PLC 信号字段名" Style="{StaticResource PrimaryButton}" Margin="0,0,10,0" Click="BtnNormalizeEmpty_Click"/>
+                    <Button Content="按设备符号统一重命名全部信号" Style="{StaticResource SecondaryButton}" Click="BtnRenameAll_Click"/>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Border Grid.Row="2" Style="{StaticResource SurfaceCard}" Padding="18">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+                <TextBlock x:Name="LblBatchTargetTitle" Text="从 Excel 批量粘贴映射信号到当前设备隔离块" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,10,0,10" VerticalAlignment="Center">
+                    <TextBlock Text="信号分区：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
+                    <ComboBox x:Name="CmbPasteDirection" Style="{StaticResource ModernComboBox}" Width="168" SelectedIndex="0" Margin="0,0,12,0">
+                        <ComboBoxItem Content="DI → DigIn (数字输入)"/>
+                        <ComboBoxItem Content="DO → DigOut (数字输出)"/>
+                        <ComboBoxItem Content="AI → AnaIn (模拟输入)"/>
+                        <ComboBoxItem Content="AO → AnaOut (模拟输出)"/>
+                    </ComboBox>
+                    <TextBlock Text="每行格式：字段名 [Tab/逗号] 中文注释" FontSize="12" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBox Grid.Row="2" x:Name="TxtBatchPaste" AcceptsReturn="True" AcceptsTab="True" VerticalScrollBarVisibility="Auto"
+                         Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1"
+                         FontFamily="Consolas, Microsoft YaHei UI" FontSize="12.5" Padding="10"/>
+            </Grid>
+        </Border>
+
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right">
+            <Button Content="解析并追加映射信号" Style="{StaticResource SoftAccentButton}" Height="34" Margin="0,0,10,0" Click="BtnParsePaste_Click"/>
+            <Button Content="关闭" Style="{StaticResource SecondaryButton}" Width="88" Click="BtnClose_Click"/>
+        </StackPanel>
+    </Grid>
+</Window>

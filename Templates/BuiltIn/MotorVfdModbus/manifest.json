@@ -1,0 +1,34 @@
+{
+  "Id": "MotorVfdModbus",
+  "Name": "变频电机 · RS485 Modbus通讯全控 (FB_MotorVfdModbus)",
+  "Category": "电机与运动控制",
+  "Description": "纯 RS485 总线控制变频器（免模拟量与启停硬接线）：自动打包标准控制字（正转/反转/减速停机/故障复位）与 0.01Hz 频率设定字，供 485 轮询队列直发。",
+  "SupportedMethods": [ "485控制字启停与正反转", "通讯频率字无损下发", "远程通讯故障复位字", "手动点动低频下发", "仅保留急停安全DI" ],
+  "FbName": "FB_MotorVfdModbus",
+  "UdtName": "typeMotorCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": {
+    "CmdManualWorkBit": "0.0",
+    "CmdManualHomeBit": "0.1",
+    "StatusHomeBit": "2.0",
+    "StatusWorkBit": "2.1",
+    "StatusErrorBit": "2.2",
+    "ValueByteOffset": 6,
+    "ValueDataType": "Int"
+  },
+  "DiSlots": [
+    { "Role": "safeReadyDi", "DisplayName": "主回路断路器合闸反馈", "Suffix": "SafeOk", "DataType": "Bool" }
+  ],
+  "DoSlots": [],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_safeReady", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "safeReadyDi" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotorCtrl", "BindKind": "HmiStruct", "SourceKey": "" }
+  ]
+}

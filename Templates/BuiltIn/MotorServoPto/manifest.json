@@ -1,0 +1,47 @@
+{
+  "Id": "MotorServoPto",
+  "Name": "步进/脉冲伺服轴 · PTO全功能定位 (FB_ServoAxisPto)",
+  "Category": "电机与运动控制",
+  "Description": "S7-1200 脉冲伺服/步进定位轴标准封装：完整包含轴使能、主动回原、正反点动、绝对定位、相对定长步进、位置到达窗口判定、垂直轴抱闸延时控制及正负硬限位保护。",
+  "SupportedMethods": [ "使能/松轴 (PowerOn)", "回原点 (Home/SetZero)", "正反点动 (Jog+/Jog-)", "绝对定位 (MoveAbs)", "相对步进 (MoveRel)", "运动暂停 (Halt)", "抱闸时序联动 (Brake)", "正负硬限位与清报警" ],
+  "FbName": "FB_ServoAxisPto",
+  "UdtName": "typeServoAxisCtrl",
+  "NonOptimizedByteSize": 24,
+  "ErrorStatusField": "error",
+  "DebugOffsets": {
+    "CmdManualWorkBit": "0.5",
+    "CmdManualHomeBit": "0.2",
+    "StatusHomeBit": "2.3",
+    "StatusWorkBit": "2.4",
+    "StatusErrorBit": "2.2",
+    "ValueByteOffset": 16,
+    "ValueDataType": "Real"
+  },
+  "DiSlots": [
+    { "Role": "homeSwitch", "DisplayName": "原点接近传感器", "Suffix": "Home", "DataType": "Bool" },
+    { "Role": "limitPos", "DisplayName": "正向极限硬限位", "Suffix": "LimP", "DataType": "Bool" },
+    { "Role": "limitNeg", "DisplayName": "反向极限硬限位", "Suffix": "LimN", "DataType": "Bool" },
+    { "Role": "servoAlarm", "DisplayName": "伺服驱动器报警反馈", "Suffix": "Alm", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "servoEnable", "DisplayName": "伺服使能输出 SON", "Suffix": "Son", "DataType": "Bool" },
+    { "Role": "brakeRelease", "DisplayName": "电磁抱闸松开输出", "Suffix": "Brake", "DataType": "Bool" },
+    { "Role": "alarmReset", "DisplayName": "伺服报警清除脉冲", "Suffix": "AlmRst", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_homeSwitch", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "homeSwitch" },
+    { "PinName": "i_limitPos", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "limitPos" },
+    { "PinName": "i_limitNeg", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "limitNeg" },
+    { "PinName": "i_servoAlarm", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "servoAlarm" },
+    { "PinName": "iq_axis", "Section": "InOut", "DataType": "typeServoAxisCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_servoEnable", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "servoEnable" },
+    { "PinName": "o_brakeRelease", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "brakeRelease" },
+    { "PinName": "o_alarmReset", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "alarmReset" }
+  ]
+}
