@@ -1,0 +1,30 @@
+{
+  "Id": "LgfHysteresisSwitch",
+  "Name": "LGF 滞环区间比较开关 (FB_LgfHysteresis)",
+  "Category": "通用算法与统计 (LGF)",
+  "Description": "拆解自西门子 LGF 比较器库：用于液位/气压/温度上下限防抖控制（低于下限开启补压/补液，高于上限关闭，彻底消除临界点继电器抖动）。",
+  "SupportedMethods": [ "高低双阈值防抖迟滞", "自动模拟量工程标定", "超限预警输出", "仿真测试覆盖" ],
+  "FbName": "FB_LgfHysteresis",
+  "UdtName": "typeAnalogCtrl",
+  "NonOptimizedByteSize": 16,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [
+    { "Role": "switchOut", "DisplayName": "滞环比较控制输出", "Suffix": "SwOut", "DataType": "Bool" }
+  ],
+  "AiSlots": [
+    { "Role": "rawInput", "DisplayName": "过程变量模拟量输入", "Suffix": "PvAi", "DataType": "Int" }
+  ],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_rawValue", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "rawInput" },
+    { "PinName": "i_scaleMin", "Section": "Input", "DataType": "Real", "BindKind": "IoScaleLimit", "SourceKey": "rawInput:Min" },
+    { "PinName": "i_scaleMax", "Section": "Input", "DataType": "Real", "BindKind": "IoScaleLimit", "SourceKey": "rawInput:Max" },
+    { "PinName": "i_lowThreshold", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "30.0" },
+    { "PinName": "i_highThreshold", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "70.0" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeAnalogCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_switchOut", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "switchOut" }
+  ]
+}

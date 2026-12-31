@@ -1,0 +1,69 @@
+FUNCTION_BLOCK "FB_StackLight"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_eStopOk : Bool;
+      i_muteBtn : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_lampRed : Bool;
+      o_lampYellow : Bool;
+      o_lampGreen : Bool;
+      o_buzzer : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeDeviceAuxCtrl";
+   END_VAR
+   VAR 
+      statMuted : Bool := FALSE;
+      statPrevAlarm : Bool := FALSE;
+      statBlink : Bool := FALSE;
+      instBlinkTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempHasAlarm : Bool;
+   END_VAR
+BEGIN
+   // 1Hz 闪烁时钟
+   #instBlinkTmr(IN := NOT #instBlinkTmr.Q, PT := T#500MS);
+   IF #instBlinkTmr.Q THEN
+      #statBlink := NOT #statBlink;
+   END_IF;
+
+   #tempHasAlarm := NOT #i_eStopOk OR #iq_ctrl.resultFail;
+   IF #tempHasAlarm AND NOT #statPrevAlarm THEN
+      #statMuted := FALSE;
+   END_IF;
+   #statPrevAlarm := #tempHasAlarm;
+
+   IF #i_muteBtn OR #iq_ctrl.cmdMuteOrClear THEN
+      #statMuted := TRUE;
+      #iq_ctrl.cmdMuteOrClear := FALSE;
+   END_IF;
+
+   IF #iq_ctrl.cmdTrigger THEN
+      // 试灯全亮测试
+      #o_lampRed := TRUE;
+      #o_lampYellow := TRUE;
+      #o_lampGreen := TRUE;
+      #o_buzzer := FALSE;
+   ELSIF #tempHasAlarm THEN
+      #o_lampRed := #statBlink;
+      #o_lampYellow := FALSE;
+      #o_lampGreen := FALSE;
+      #o_buzzer := #statBlink AND NOT #statMuted AND NOT #iq_ctrl.cmdBypass;
+   ELSIF #i_autoMode THEN
+      #o_lampRed := FALSE;
+      #o_lampYellow := FALSE;
+      #o_lampGreen := TRUE;
+      #o_buzzer := FALSE;
+   ELSE
+      #o_lampRed := FALSE;
+      #o_lampYellow := TRUE;
+      #o_lampGreen := FALSE;
+      #o_buzzer := FALSE;
+   END_IF;
+
+   #iq_ctrl.isReady := NOT #tempHasAlarm;
+   #iq_ctrl.isActive := #o_lampGreen;
+   #iq_ctrl.error := FALSE;
+END_FUNCTION_BLOCK

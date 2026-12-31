@@ -70,8 +70,7 @@ END_TYPE");
             var emitted = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var tpl in used)
             {
-                bool ladReplaces = project.GenerationMode == CodeGenMode.AllLad && !string.IsNullOrWhiteSpace(tpl.FbLadXmlContent);
-                if (ladReplaces) continue;
+                if (TiaFolderLayout.ResolveTemplateUseLad(project, tpl)) continue;
                 if (!string.IsNullOrWhiteSpace(tpl.FbName) && !string.IsNullOrWhiteSpace(tpl.FbSclContent) && emitted.Add(tpl.FbName))
                 {
                     sb.AppendLine(tpl.FbSclContent.Trim());

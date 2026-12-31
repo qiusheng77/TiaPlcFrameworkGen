@@ -29,6 +29,8 @@ namespace TiaPlcGen.Desktop.Views
         private DispatcherTimer _textDebounceTimer;
 
         private readonly ObservableCollection<UnifiedIoRowVm> _ioRows = new ObservableCollection<UnifiedIoRowVm>();
+        private List<ProgramTypeOptionVm> _allProgramOptions = new List<ProgramTypeOptionVm>();
+        private bool _blockPreviewExpanded = true;
 
         public ModelingView()
         {
@@ -49,6 +51,7 @@ namespace TiaPlcGen.Desktop.Views
                 _textDebounceTimer.Stop();
                 RenderTreeNow();
                 RefreshPlcRootPreviewIfVisible();
+                RefreshActuatorBlockPreviewIfVisible();
                 _ws?.NotifySummaryChanged();
             };
 
@@ -65,27 +68,84 @@ namespace TiaPlcGen.Desktop.Views
 
         public void RefreshProgramTypeDropdown()
         {
-            if (_ws == null || CmbProgramType == null) return;
-            var options = new List<ProgramTypeOptionVm>
+            if (_ws == null || CmbProgramType == null || CmbTemplateCategory == null) return;
+            var allActTemplates = _ws.TemplateRepo.GetActuatorTemplates();
+
+            _allProgramOptions = new List<ProgramTypeOptionVm>
             {
-                new ProgramTypeOptionVm { Id = string.Empty, DisplayTitle = "未绑定 (仅生成隔离映射信号)", Template = null }
+                new ProgramTypeOptionVm { Id = string.Empty, Category = "__NONE__", DisplayTitle = "未绑定 (仅生成隔离映射信号)", Template = null }
             };
 
-            foreach (var tpl in _ws.TemplateRepo.GetActuatorTemplates())
+            foreach (var tpl in allActTemplates)
             {
-                string prefix = tpl.IsBuiltIn ? $"[{tpl.Category}] " : "[外部扩展] ";
-                options.Add(new ProgramTypeOptionVm
+                string title = tpl.IsBuiltIn ? tpl.Name : $"[自定义] {tpl.Name}";
+                _allProgramOptions.Add(new ProgramTypeOptionVm
                 {
                     Id = tpl.Id,
-                    DisplayTitle = $"{prefix}{tpl.Name}",
+                    Category = tpl.Category ?? "其他",
+                    DisplayTitle = title,
                     Template = tpl
                 });
             }
 
+            var catOptions = new List<CategoryFilterOptionVm>
+            {
+                new CategoryFilterOptionVm { Key = "__ALL__", DisplayTitle = $"全部分类 ({allActTemplates.Count})" }
+            };
+            foreach (var cat in _ws.TemplateRepo.GetAllCategories())
+            {
+                int cnt = allActTemplates.Count(t => string.Equals(t.Category, cat, StringComparison.OrdinalIgnoreCase));
+                if (cnt > 0)
+                    catOptions.Add(new CategoryFilterOptionVm { Key = cat, DisplayTitle = $"{cat} ({cnt})" });
+            }
+
             bool prev = _suppressUiEvents;
             _suppressUiEvents = true;
-            CmbProgramType.ItemsSource = options;
+            CmbTemplateCategory.ItemsSource = catOptions;
+            if (CmbTemplateCategory.SelectedIndex < 0 && catOptions.Count > 0)
+                CmbTemplateCategory.SelectedIndex = 0;
+            ApplyCategoryFilterToProgramDropdown("__ALL__", _ws.CurrentActuator?.TemplateId);
             _suppressUiEvents = prev;
+        }
+
+        private void ApplyCategoryFilterToProgramDropdown(string categoryKey, string keepTemplateId)
+        {
+            if (CmbProgramType == null) return;
+            IEnumerable<ProgramTypeOptionVm> filtered;
+            if (string.IsNullOrWhiteSpace(categoryKey) || categoryKey == "__ALL__")
+            {
+                filtered = _allProgramOptions;
+            }
+            else
+            {
+                filtered = _allProgramOptions.Where(o =>
+                    string.IsNullOrEmpty(o.Id) ||
+                    string.Equals(o.Category, categoryKey, StringComparison.OrdinalIgnoreCase));
+            }
+
+            var list = filtered.ToList();
+            CmbProgramType.ItemsSource = list;
+            if (!string.IsNullOrEmpty(keepTemplateId))
+            {
+                var found = list.FirstOrDefault(o => string.Equals(o.Id, keepTemplateId, StringComparison.OrdinalIgnoreCase));
+                CmbProgramType.SelectedItem = found;
+            }
+            else if (keepTemplateId == string.Empty)
+            {
+                CmbProgramType.SelectedItem = list.FirstOrDefault(o => string.IsNullOrEmpty(o.Id));
+            }
+        }
+
+        private void CmbTemplateCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws == null) return;
+            if (!(CmbTemplateCategory.SelectedItem is CategoryFilterOptionVm cat)) return;
+
+            bool prev = _suppressUiEvents;
+            _suppressUiEvents = true;
+            ApplyCategoryFilterToProgramDropdown(cat.Key, _ws.CurrentActuator?.TemplateId);
+            _suppressUiEvents = prev;
+            _ws.ReportStatus($"已筛选分类「{cat.DisplayTitle}」，请在右侧下拉框中选择具体功能块模板");
         }
 
         // ==================== 高性能帧合并 & 防抖重绘调度 ====================
@@ -308,6 +368,9 @@ namespace TiaPlcGen.Desktop.Views
             TxtSubName.Text = st.Name;
             TxtSubPrefix.Text = st.CodePrefix;
             TxtSubDesc.Text = st.Description;
+            RadStationLangInherit.IsChecked = st.StationBlockLanguage == BlockLanguageMode.Inherit;
+            RadStationLangScl.IsChecked = st.StationBlockLanguage == BlockLanguageMode.Scl;
+            RadStationLangLad.IsChecked = st.StationBlockLanguage == BlockLanguageMode.Lad;
             LblStationIsolationBanner.Text =
                 $"隔离资源：{ioDb} · {hmiDb} [DB{hmiNum}] · 集中总控 DB_CentralCtrl [DB{centralNum}] · 用户映射 {TiaFolderLayout.MapInFcName(st)} / {TiaFolderLayout.MapOutFcName(st)}";
 
@@ -341,17 +404,35 @@ namespace TiaPlcGen.Desktop.Views
             }
 
             LblActuatorIoDbBadge.Text = st != null ? TiaFolderLayout.IoDbName(st) : "DB_IO_St01";
-            LblSelectedBreadcrumb.Text = $"{_ws.CurrentPlc.ProjectName} > {st?.Name} > {act.Name}";
+            LblSelectedBreadcrumb.Text = $"{st?.Name} > {act.Name}";
             TxtActuatorName.Text = act.Name;
             TxtActuatorSymbol.Text = act.SymbolName;
 
-            var options = CmbProgramType.ItemsSource as List<ProgramTypeOptionVm>;
-            var matchedOpt = options?.FirstOrDefault(o => string.Equals(o.Id, act.TemplateId ?? "", StringComparison.OrdinalIgnoreCase))
-                             ?? options?.FirstOrDefault();
-            CmbProgramType.SelectedItem = matchedOpt;
-            CmbProgramType.ToolTip = matchedOpt?.Template?.SupportedMethods?.Count > 0
-                ? "已封装控制方法：\n• " + string.Join("\n• ", matchedOpt.Template.SupportedMethods)
+            // 同步当前设备的块级语言选择（跟随 / SCL / LAD 梯形图）
+            RadBlockLangInherit.IsChecked = act.BlockLanguage == BlockLanguageMode.Inherit;
+            RadBlockLangScl.IsChecked = act.BlockLanguage == BlockLanguageMode.Scl;
+            RadBlockLangLad.IsChecked = act.BlockLanguage == BlockLanguageMode.Lad;
+
+            // 级联定位到当前模板所属分类并过滤右侧功能块下拉框
+            var matchedGlobal = _allProgramOptions.FirstOrDefault(o => string.Equals(o.Id, act.TemplateId ?? "", StringComparison.OrdinalIgnoreCase));
+            string targetCatKey = matchedGlobal?.Template != null ? matchedGlobal.Template.Category : "__ALL__";
+            var catList = CmbTemplateCategory.ItemsSource as List<CategoryFilterOptionVm>;
+            var matchedCat = catList?.FirstOrDefault(c => string.Equals(c.Key, targetCatKey, StringComparison.OrdinalIgnoreCase))
+                             ?? catList?.FirstOrDefault();
+            if (matchedCat != null) CmbTemplateCategory.SelectedItem = matchedCat;
+            ApplyCategoryFilterToProgramDropdown(matchedCat?.Key ?? "__ALL__", act.TemplateId ?? string.Empty);
+
+            CmbProgramType.ToolTip = matchedGlobal?.Template?.SupportedMethods?.Count > 0
+                ? "已封装控制方法：\n• " + string.Join("\n• ", matchedGlobal.Template.SupportedMethods)
                 : null;
+
+            // 按有效语言智能默认右侧预览视图（LAD 模式自动展示梯形图逻辑，SCL 模式自动展示 SCL 代码）
+            var effLang = TiaFolderLayout.ResolveActuatorEffectiveLanguage(_ws.CurrentPlc, act);
+            if (TabActPreviewXml.IsChecked != true)
+            {
+                TabActPreviewLad.IsChecked = effLang == BlockLanguageMode.Lad;
+                TabActPreviewScl.IsChecked = effLang != BlockLanguageMode.Lad;
+            }
 
             ChkEthernet.IsChecked = act.UseEthernet;
             ChkRs485.IsChecked = act.UseRs485;
@@ -368,6 +449,7 @@ namespace TiaPlcGen.Desktop.Views
             Txt485Len.Text = act.Rs485.DataLength.ToString();
 
             ReloadUnifiedIoRows();
+            RefreshActuatorBlockPreviewIfVisible();
         }
 
         private void RefreshPlcRootPreviewIfVisible()
@@ -455,7 +537,7 @@ namespace TiaPlcGen.Desktop.Views
             FilterAi.Content = $"AI ({ai})";
             FilterAo.Content = $"AO ({ao})";
             bool hasComm = act != null && (act.UseRs485 || act.UseEthernet);
-            FilterComm.Content = hasComm ? "设备通讯 ●" : "设备通讯";
+            FilterComm.Content = hasComm ? "通讯 ●" : "通讯";
         }
 
         private void ReloadUnifiedIoRows()
@@ -481,6 +563,11 @@ namespace TiaPlcGen.Desktop.Views
             _ioRows.Clear();
             foreach (var p in pts)
                 _ioRows.Add(new UnifiedIoRowVm { IsolatedDbName = ioDb, Point = p });
+
+            // 仅当存在模拟量 AI/AO 时显示下限/上限列，让开关量设备的 IO 映射表保持极致紧凑！
+            bool hasAnalog = _ioRows.Any(r => r.Point != null && (r.Point.Direction == IoDirection.AI || r.Point.Direction == IoDirection.AO));
+            if (ColScaleMin != null) ColScaleMin.Visibility = hasAnalog ? Visibility.Visible : Visibility.Collapsed;
+            if (ColScaleMax != null) ColScaleMax.Visibility = hasAnalog ? Visibility.Visible : Visibility.Collapsed;
 
             PnlEmptyIoHint.Visibility = _ioRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         }
@@ -530,9 +617,15 @@ namespace TiaPlcGen.Desktop.Views
             {
                 _ioRows.Add(new UnifiedIoRowVm { IsolatedDbName = TiaFolderLayout.IoDbName(st), Point = newPt });
                 PnlEmptyIoHint.Visibility = Visibility.Collapsed;
+                if (dir == IoDirection.AI || dir == IoDirection.AO)
+                {
+                    if (ColScaleMin != null) ColScaleMin.Visibility = Visibility.Visible;
+                    if (ColScaleMax != null) ColScaleMax.Visibility = Visibility.Visible;
+                }
             }
             UpdateFilterPillCounts();
             ScheduleTreeRender();
+            RefreshActuatorBlockPreviewIfVisible();
             _ws.NotifySummaryChanged();
         }
 
@@ -554,7 +647,132 @@ namespace TiaPlcGen.Desktop.Views
             _ws.NotifySummaryChanged();
         }
 
-        private void IoGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e) => _ws?.NotifySummaryChanged();
+        private void IoGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            _ws?.NotifySummaryChanged();
+            ScheduleDebouncedTextSync();
+        }
+
+        // ==================== 单块 / 工位级 SCL & LAD 梯形图切换与右栏实时预览 ====================
+
+        private void ActBlockLang_Checked(object sender, RoutedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentActuator == null) return;
+            var act = _ws.CurrentActuator;
+            if (RadBlockLangScl.IsChecked == true) act.BlockLanguage = BlockLanguageMode.Scl;
+            else if (RadBlockLangLad.IsChecked == true) act.BlockLanguage = BlockLanguageMode.Lad;
+            else act.BlockLanguage = BlockLanguageMode.Inherit;
+
+            var eff = TiaFolderLayout.ResolveActuatorEffectiveLanguage(_ws.CurrentPlc, act);
+            _suppressUiEvents = true;
+            TabActPreviewLad.IsChecked = eff == BlockLanguageMode.Lad;
+            TabActPreviewScl.IsChecked = eff != BlockLanguageMode.Lad;
+            _suppressUiEvents = false;
+
+            RefreshActuatorBlockPreviewIfVisible();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+            _ws.ReportStatus($"设备 [{act.Name}] 已设为：{(eff == BlockLanguageMode.Lad ? "LAD 梯形图 (.xml)" : "SCL 纯代码 (.scl)")}");
+        }
+
+        private void StationBlockLang_Checked(object sender, RoutedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentStation == null) return;
+            var st = _ws.CurrentStation;
+            if (RadStationLangScl.IsChecked == true) st.StationBlockLanguage = BlockLanguageMode.Scl;
+            else if (RadStationLangLad.IsChecked == true) st.StationBlockLanguage = BlockLanguageMode.Lad;
+            else st.StationBlockLanguage = BlockLanguageMode.Inherit;
+
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+            bool useLad = TiaFolderLayout.ResolveStationDevicesUseLad(_ws.CurrentPlc, st);
+            _ws.ReportStatus($"工位 [{st.Name}] 设备驱动块 FB_{TiaFolderLayout.Prefix(st)}_Devices 已设为：{(useLad ? "LAD 梯形图" : "SCL 代码")}");
+        }
+
+        private void ActBlockPreviewTab_Checked(object sender, RoutedEventArgs e)
+        {
+            if (_suppressUiEvents || TxtActBlockPreview == null) return;
+            RefreshActuatorBlockPreviewIfVisible();
+        }
+
+        private void BtnToggleBlockPreview_Click(object sender, RoutedEventArgs e)
+        {
+            _blockPreviewExpanded = !_blockPreviewExpanded;
+            if (_blockPreviewExpanded)
+            {
+                ColActuatorSplit.Width = new GridLength(10);
+                ColActuatorRight.MinWidth = 300;
+                ColActuatorRight.Width = new GridLength(0.82, GridUnitType.Star);
+                ActuatorVertSplitter.Visibility = Visibility.Visible;
+                PnlActuatorBlockPreview.Visibility = Visibility.Visible;
+                BtnToggleBlockPreview.Content = "收起块视图";
+                RefreshActuatorBlockPreviewIfVisible();
+            }
+            else
+            {
+                ColActuatorSplit.Width = new GridLength(0);
+                ColActuatorRight.MinWidth = 0;
+                ColActuatorRight.Width = new GridLength(0);
+                ActuatorVertSplitter.Visibility = Visibility.Collapsed;
+                PnlActuatorBlockPreview.Visibility = Visibility.Collapsed;
+                BtnToggleBlockPreview.Content = "展开块视图";
+            }
+        }
+
+        public void RefreshActuatorBlockPreviewIfVisible()
+        {
+            if (!_blockPreviewExpanded || BottomPanelActuator?.Visibility != Visibility.Visible || TxtActBlockPreview == null) return;
+            var act = _ws?.CurrentActuator;
+            var st = _ws?.CurrentStation;
+            var plc = _ws?.CurrentPlc;
+            if (act == null || plc == null) return;
+
+            var tpl = !string.IsNullOrWhiteSpace(act.TemplateId) ? _ws.TemplateRepo.GetById(act.TemplateId) : null;
+            var eff = TiaFolderLayout.ResolveActuatorEffectiveLanguage(plc, act);
+            bool isLad = eff == BlockLanguageMode.Lad;
+
+            LblActBlockTitle.Text = tpl != null ? tpl.FbName : "未绑定功能块";
+            LblActEffectiveLang.Text = isLad ? "生成: LAD 梯形图" : "生成: SCL 代码";
+            BdgActEffectiveLang.Background = isLad ? UiBrushes.AmberSoft : UiBrushes.AccentDark;
+            LblActEffectiveLang.Foreground = isLad ? UiBrushes.AmberText : UiBrushes.AccentLightText;
+
+            if (tpl == null)
+            {
+                LblActTemplateMethods.Text = "当前设备仅生成隔离映射信号，可在左侧「模块分类 + 功能块模板」中绑定标准块";
+                TxtActBlockPreview.Text = "// 未绑定标准功能块模板，仅在 " + (st != null ? TiaFolderLayout.IoDbName(st) : "DB_IO_St01") + " 中生成隔离 IO 字段。";
+                return;
+            }
+
+            LblActTemplateMethods.Text = tpl.SupportedMethods != null && tpl.SupportedMethods.Count > 0
+                ? string.Join(" · ", tpl.SupportedMethods)
+                : (tpl.Description ?? string.Empty);
+
+            string stPrefix = st != null ? TiaFolderLayout.Prefix(st) : "St01";
+            if (TabActPreviewLad.IsChecked == true)
+            {
+                TxtActBlockPreview.Text = SimaticMlBlockLadSynthesizer.BuildReadableLadderDiagram(tpl, act, stPrefix);
+            }
+            else if (TabActPreviewXml.IsChecked == true)
+            {
+                TxtActBlockPreview.Text = SimaticMlBlockLadSynthesizer.GetOrSynthesizeBlockLadXml(tpl, plc.TargetTiaVersion);
+            }
+            else
+            {
+                // SCL 代码视图：顶部先展示该设备在工位中的实际隔离调用片段，再展示完整标准块源码
+                var callLines = SclFrameworkGenerator.BuildPinAssignmentExpressions(stPrefix, act, tpl);
+                string sym = QuickIoAllocator.SanitizeIdentifier(act.SymbolName);
+                var sb = new System.Text.StringBuilder();
+                sb.AppendLine($"// ---- [工位调用实参] FB_{stPrefix}_Devices ----");
+                sb.AppendLine($"#inst{sym}(");
+                for (int i = 0; i < callLines.Count; i++)
+                    sb.AppendLine($"   {callLines[i]}{(i < callLines.Count - 1 ? "," : "")}");
+                sb.AppendLine(");");
+                sb.AppendLine();
+                sb.AppendLine($"// ---- [标准功能块源码] {tpl.FbName} ----");
+                sb.Append(tpl.FbSclContent);
+                TxtActBlockPreview.Text = sb.ToString();
+            }
+        }
 
         // ==================== 工位 / 设备 增删与属性编辑 ====================
 
@@ -697,11 +915,14 @@ namespace TiaPlcGen.Desktop.Views
             if (FilterComm.IsChecked == true)
                 FilterAll.IsChecked = true;
 
+            bool prev = _suppressUiEvents;
+            _suppressUiEvents = true;
             BindCurrentActuatorToUi();
+            _suppressUiEvents = prev;
             ScheduleTreeRender();
             _ws.NotifySummaryChanged();
             _ws.ReportStatus(opt.Template != null
-                ? $"已切换为 [{opt.Template.Name}]"
+                ? $"已切换为 [{opt.Template.Category} / {opt.Template.Name}]"
                 : $"已将 [{act.Name}] 设为未绑定纯信号模式");
         }
 

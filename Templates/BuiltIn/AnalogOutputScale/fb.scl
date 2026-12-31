@@ -1,0 +1,42 @@
+FUNCTION_BLOCK "FB_AnalogOutput"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_scaleMin : Real := 0.0;
+      i_scaleMax : Real := 100.0;
+   END_VAR
+   VAR_OUTPUT 
+      o_rawValue : Int;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeAnalogCtrl";
+   END_VAR
+   VAR 
+      tempTarget : Real;
+      tempSpan : Real;
+      tempRatio : Real;
+   END_VAR
+BEGIN
+   IF NOT #i_interlockOk THEN
+      #o_rawValue := 0;
+      #iq_ctrl.normalOk := FALSE;
+      RETURN;
+   END_IF;
+
+   #tempTarget := SEL(G := #iq_ctrl.cmdSimEnable, IN0 := #iq_ctrl.scaledValue, IN1 := #iq_ctrl.simValue);
+   IF #tempTarget < #i_scaleMin THEN #tempTarget := #i_scaleMin; END_IF;
+   IF #tempTarget > #i_scaleMax THEN #tempTarget := #i_scaleMax; END_IF;
+
+   #tempSpan := #i_scaleMax - #i_scaleMin;
+   IF #tempSpan > 0.0001 THEN
+      #tempRatio := (#tempTarget - #i_scaleMin) / #tempSpan;
+      #o_rawValue := REAL_TO_INT(#tempRatio * 27648.0);
+      #iq_ctrl.error := FALSE;
+   ELSE
+      #o_rawValue := 0;
+      #iq_ctrl.error := TRUE;
+   END_IF;
+
+   #iq_ctrl.normalOk := NOT #iq_ctrl.error;
+END_FUNCTION_BLOCK

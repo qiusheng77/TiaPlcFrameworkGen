@@ -1,0 +1,31 @@
+{
+  "Id": "VisionTrigger",
+  "Name": "视觉相机 · 拍照触发与OK/NG握手 (FB_VisionTrigger)",
+  "Category": "视觉扫码与外设",
+  "Description": "兼容基恩士/康耐视/海康工业相机的标准 IO 握手块：Trigger 脉冲触发、Busy 锁存、OK/NG 锁存结果、超时报警与连续 NG 停机统计。",
+  "SupportedMethods": [ "相机就绪握手触发", "OK/NG结果锁存", "拍照超时报警", "连续NG超限停机", "良率计数统计" ],
+  "FbName": "FB_VisionTrigger",
+  "UdtName": "typeDeviceAuxCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "camReady", "DisplayName": "相机就绪 Ready", "Suffix": "Ready", "DataType": "Bool" },
+    { "Role": "resOk", "DisplayName": "视觉判定 OK", "Suffix": "Ok", "DataType": "Bool" },
+    { "Role": "resNg", "DisplayName": "视觉判定 NG", "Suffix": "Ng", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "trigOut", "DisplayName": "相机拍照触发 Trigger", "Suffix": "Trig", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_camReady", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "camReady" },
+    { "PinName": "i_resOk", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "resOk" },
+    { "PinName": "i_resNg", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "resNg" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeDeviceAuxCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_trigOut", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "trigOut" }
+  ]
+}

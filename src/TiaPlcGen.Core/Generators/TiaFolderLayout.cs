@@ -133,6 +133,41 @@ namespace TiaPlcGen.Core.Generators
             return list;
         }
 
+        /// <summary>判断单个设备实例当前实际生效的语言（SCL 或 LAD）</summary>
+        public static BlockLanguageMode ResolveActuatorEffectiveLanguage(PlcProjectConfig plc, ActuatorConfig act)
+        {
+            if (act != null && act.BlockLanguage != BlockLanguageMode.Inherit)
+                return act.BlockLanguage;
+            return plc != null && plc.GenerationMode == CodeGenMode.AllLad ? BlockLanguageMode.Lad : BlockLanguageMode.Scl;
+        }
+
+        /// <summary>判断某标准模板在本 PLC 中是否以原生 LAD 梯形图 XML 形式输出（支持单块自由切换且保证同块不重名）</summary>
+        public static bool ResolveTemplateUseLad(PlcProjectConfig plc, ActuatorTemplate tpl)
+        {
+            if (plc == null || tpl == null) return false;
+            var users = plc.SubDevices.SelectMany(s => s.Actuators)
+                .Where(a => string.Equals(a.TemplateId, tpl.Id, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (users.Any(a => a.BlockLanguage == BlockLanguageMode.Lad))
+                return true;
+            if (users.Count > 0 && users.All(a => a.BlockLanguage == BlockLanguageMode.Scl))
+                return false;
+            return plc.GenerationMode == CodeGenMode.AllLad;
+        }
+
+        /// <summary>判断某工位设备驱动块 FB_StXX_Devices 是否输出为原生 LAD 梯形图 XML</summary>
+        public static bool ResolveStationDevicesUseLad(PlcProjectConfig plc, SubDeviceConfig sub)
+        {
+            if (sub != null && sub.StationBlockLanguage != BlockLanguageMode.Inherit)
+                return sub.StationBlockLanguage == BlockLanguageMode.Lad;
+            return plc != null && plc.GenerationMode != CodeGenMode.AllScl;
+        }
+
+        /// <summary>判断主循环 OB1_Main 是否输出为原生 LAD 梯形图 XML</summary>
+        public static bool ResolveOb1UseLad(PlcProjectConfig plc)
+            => plc != null && plc.GenerationMode != CodeGenMode.AllScl;
+
         /// <summary>需在博途中固定编号的块（OB1 + 集中总控 DB100 + 通讯缓冲 DB200 + 各工位独立 HMI DB101+）</summary>
         public static Dictionary<string, int> BuildBlockNumberMap(PlcProjectConfig plc)
         {
@@ -165,7 +200,10 @@ namespace TiaPlcGen.Core.Generators
             sb.AppendLine($"│  ├─ {BlkStdLib}");
             if (used.Count == 0) sb.AppendLine("│  │  └─ (按需生成标准块)");
             for (int i = 0; i < used.Count; i++)
-                sb.AppendLine($"│  │  {(i == used.Count - 1 ? "└─" : "├─")} {used[i].FbName}");
+            {
+                string langTag = ResolveTemplateUseLad(plc, used[i]) ? "[LAD]" : "[SCL]";
+                sb.AppendLine($"│  │  {(i == used.Count - 1 ? "└─" : "├─")} {used[i].FbName} {langTag}");
+            }
             sb.AppendLine($"│  ├─ {BlkIoMap}  ← 实际IO仅在此处映射");
             for (int i = 0; i < plc.SubDevices.Count; i++)
             {

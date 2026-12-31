@@ -1,0 +1,26 @@
+{
+  "Id": "HighSpeedCounter",
+  "Name": "高速计数 · 编码器计长/测速 (FB_HighSpeedCounter)",
+  "Category": "传感器与模拟量",
+  "Description": "面向 S7-1200 HSC 编码器反馈的计米与线速度换算块：脉冲转毫米工程量、定长到达触发标志与一键清零。",
+  "SupportedMethods": [ "脉冲转工程长度(mm)", "定长目标到达触发", "一键清零基准偏移", "实时线速度换算" ],
+  "FbName": "FB_HighSpeedCounter",
+  "UdtName": "typeProcessCtrl",
+  "NonOptimizedByteSize": 20,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 8, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [
+    { "Role": "targetReachedOut", "DisplayName": "定长到达输出触发", "Suffix": "LenOk", "DataType": "Bool" }
+  ],
+  "AiSlots": [
+    { "Role": "hscPulseVal", "DisplayName": "编码器脉冲计数值", "Suffix": "HscRaw", "DataType": "DInt" }
+  ],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_hscRawCount", "Section": "Input", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "hscPulseVal" },
+    { "PinName": "i_mmPerPulse", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "0.1" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeProcessCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_targetReached", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "targetReachedOut" }
+  ]
+}

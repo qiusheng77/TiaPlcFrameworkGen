@@ -1,0 +1,63 @@
+FUNCTION_BLOCK "FB_PneumaticClamp"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_openSensor : Bool;
+      i_clampSensor : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_clampValve : Bool;
+      o_openValve : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeCylinderCtrl";
+   END_VAR
+   VAR 
+      statReqClamp : Bool := FALSE;
+      instClampTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instOpenTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_autoMode THEN
+      #statReqClamp := #iq_ctrl.cmdAutoWork;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualWork THEN
+         #statReqClamp := TRUE;
+         #iq_ctrl.cmdManualWork := FALSE;
+      ELSIF #iq_ctrl.cmdManualHome THEN
+         #statReqClamp := FALSE;
+         #iq_ctrl.cmdManualHome := FALSE;
+      END_IF;
+   END_IF;
+
+   #o_clampValve := #statReqClamp AND #i_interlockOk;
+   #o_openValve := NOT #statReqClamp AND #i_interlockOk;
+
+   #instClampTmr(IN := #o_clampValve AND NOT #i_clampSensor AND NOT #iq_ctrl.bypassSensor, PT := T#3S);
+   #instOpenTmr(IN := #o_openValve AND NOT #i_openSensor AND NOT #iq_ctrl.bypassSensor, PT := T#3S);
+
+   IF #instClampTmr.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+   ELSIF #instOpenTmr.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 2;
+   ELSIF #i_openSensor AND #i_clampSensor AND NOT #iq_ctrl.bypassSensor THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 3;
+   END_IF;
+
+   #iq_ctrl.atWork := #i_clampSensor OR (#o_clampValve AND #iq_ctrl.bypassSensor);
+   #iq_ctrl.atHome := #i_openSensor OR (#o_openValve AND #iq_ctrl.bypassSensor);
+   #iq_ctrl.outWorkState := #o_clampValve;
+   #iq_ctrl.outHomeState := #o_openValve;
+END_FUNCTION_BLOCK

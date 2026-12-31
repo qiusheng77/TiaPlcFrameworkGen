@@ -1,0 +1,47 @@
+FUNCTION_BLOCK "FB_LgfProductionOee"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_okPulse : Bool;
+      i_ngPulse : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeDeviceAuxCtrl";
+   END_VAR
+   VAR 
+      statOkCnt : DInt := 0;
+      statNgCnt : DInt := 0;
+      statPrevOk : Bool := FALSE;
+      statPrevNg : Bool := FALSE;
+   END_VAR
+BEGIN
+   IF #iq_ctrl.cmdMuteOrClear THEN
+      #statOkCnt := 0;
+      #statNgCnt := 0;
+      #iq_ctrl.countTotal := 0;
+      #iq_ctrl.auxValue := 1000;
+      #iq_ctrl.cmdMuteOrClear := FALSE;
+   END_IF;
+
+   IF #i_okPulse AND NOT #statPrevOk THEN
+      #statOkCnt := #statOkCnt + 1;
+   END_IF;
+   #statPrevOk := #i_okPulse;
+
+   IF #i_ngPulse AND NOT #statPrevNg THEN
+      #statNgCnt := #statNgCnt + 1;
+   END_IF;
+   #statPrevNg := #i_ngPulse;
+
+   #iq_ctrl.countTotal := #statOkCnt + #statNgCnt;
+   IF #iq_ctrl.countTotal > 0 THEN
+      // 良率千分比 (例: 985 表示 98.5%)
+      #iq_ctrl.auxValue := DINT_TO_INT((#statOkCnt * 1000) / #iq_ctrl.countTotal);
+   ELSE
+      #iq_ctrl.auxValue := 1000;
+   END_IF;
+
+   #iq_ctrl.isReady := TRUE;
+   #iq_ctrl.isActive := #i_okPulse OR #i_ngPulse;
+   #iq_ctrl.error := FALSE;
+END_FUNCTION_BLOCK

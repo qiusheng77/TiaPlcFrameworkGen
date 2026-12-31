@@ -1,0 +1,33 @@
+{
+  "Id": "PneumaticClamp",
+  "Name": "气动夹爪 · 夹紧/松开+工件检测 (FB_PneumaticClamp)",
+  "Category": "气动执行器",
+  "Description": "机械手与治具夹爪标准功能块：在双电控气缸基础上增加夹持工件在位检测（防空夹/掉件）与松开限位确认。",
+  "SupportedMethods": [ "夹紧/松开双阀控制", "空夹漏料检测", "松开/夹紧超时诊断", "手自动互锁", "虚拟调试模式" ],
+  "FbName": "FB_PneumaticClamp",
+  "UdtName": "typeCylinderCtrl",
+  "NonOptimizedByteSize": 8,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "openSensor", "DisplayName": "夹爪完全松开感应", "Suffix": "Open", "DataType": "Bool" },
+    { "Role": "clampSensor", "DisplayName": "夹紧工件在位感应", "Suffix": "Clamped", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "clampValve", "DisplayName": "夹紧电磁阀", "Suffix": "ToClamp", "DataType": "Bool" },
+    { "Role": "openValve", "DisplayName": "松开电磁阀", "Suffix": "ToOpen", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_openSensor", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "openSensor" },
+    { "PinName": "i_clampSensor", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "clampSensor" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeCylinderCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_clampValve", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "clampValve" },
+    { "PinName": "o_openValve", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "openValve" }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "Id": "DigitalSensorFilter",
+  "Name": "光电/传感器防抖 · 堵料检测 (FB_SensorDebounce)",
+  "Category": "传感器与模拟量",
+  "Description": "流水线物料检测必备标准块：可独立配置接通/断开防抖滤波延时，自动统计过料总数并支持超时常亮堵料报警。",
+  "SupportedMethods": [ "接通/断开双向防抖滤波", "长亮遮挡堵料报警", "上升沿过料计数", "传感器屏蔽旁路" ],
+  "FbName": "FB_SensorDebounce",
+  "UdtName": "typeDeviceAuxCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "sensorIn", "DisplayName": "光电/接近开关输入", "Suffix": "Ph", "DataType": "Bool" }
+  ],
+  "DoSlots": [],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_sensorRaw", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "sensorIn" },
+    { "PinName": "i_onDelay", "Section": "Input", "DataType": "Time", "BindKind": "Constant", "SourceKey": "T#50MS" },
+    { "PinName": "i_jamDelay", "Section": "Input", "DataType": "Time", "BindKind": "Constant", "SourceKey": "T#10S" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeDeviceAuxCtrl", "BindKind": "HmiStruct", "SourceKey": "" }
+  ]
+}

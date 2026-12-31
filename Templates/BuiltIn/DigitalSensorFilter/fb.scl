@@ -1,0 +1,48 @@
+FUNCTION_BLOCK "FB_SensorDebounce"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_reset : Bool;
+      i_sensorRaw : Bool;
+      i_onDelay : Time := T#50MS;
+      i_jamDelay : Time := T#10S;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeDeviceAuxCtrl";
+   END_VAR
+   VAR 
+      statPrevFiltered : Bool := FALSE;
+      instOnFilter {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instJamTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.resultFail := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #iq_ctrl.cmdMuteOrClear THEN
+      #iq_ctrl.countTotal := 0;
+      #iq_ctrl.cmdMuteOrClear := FALSE;
+   END_IF;
+
+   #instOnFilter(IN := #i_sensorRaw, PT := #i_onDelay);
+   #iq_ctrl.isActive := #instOnFilter.Q AND NOT #iq_ctrl.cmdBypass;
+
+   // 上升沿过料计数
+   IF #iq_ctrl.isActive AND NOT #statPrevFiltered THEN
+      #iq_ctrl.countTotal := #iq_ctrl.countTotal + 1;
+   END_IF;
+   #statPrevFiltered := #iq_ctrl.isActive;
+
+   // 持续遮挡超限判定为堵料故障
+   #instJamTimer(IN := #iq_ctrl.isActive, PT := #i_jamDelay);
+   IF #instJamTimer.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.resultFail := TRUE;
+      #iq_ctrl.errorCode := 1;
+   END_IF;
+
+   #iq_ctrl.isReady := NOT #iq_ctrl.error;
+END_FUNCTION_BLOCK

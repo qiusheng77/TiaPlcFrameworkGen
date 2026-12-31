@@ -1,0 +1,32 @@
+{
+  "Id": "PidTempPwm",
+  "Name": "PID 温控回路 · SSR 脉冲占空比 (FB_PidTempPwm)",
+  "Category": "阀门与过程控制",
+  "Description": "拆解自工业温控标准块：集成热电偶/PT100温度标定、抗积分饱和 PID 算法、SSR 固态继电器占空比 PWM 脉冲输出与超温硬保护。",
+  "SupportedMethods": [ "抗积分饱和 PID 算法", "SSR 占空比 PWM 脉冲输出", "热电偶断偶/超温切断", "手自动占空比切换", "到达目标温区判定" ],
+  "FbName": "FB_PidTempPwm",
+  "UdtName": "typeProcessCtrl",
+  "NonOptimizedByteSize": 20,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 8, "ValueDataType": "Real" },
+  "DiSlots": [
+    { "Role": "overTempSw", "DisplayName": "独立超温保护开关", "Suffix": "OverTemp", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "ssrHeatOut", "DisplayName": "SSR加热脉冲输出", "Suffix": "HeatPwm", "DataType": "Bool" }
+  ],
+  "AiSlots": [
+    { "Role": "tempRawAi", "DisplayName": "温度通道原始值(0.1℃)", "Suffix": "TempAi", "DataType": "Int" }
+  ],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_tempRawAi", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "tempRawAi" },
+    { "PinName": "i_overTempSw", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "overTempSw" },
+    { "PinName": "i_kp", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "2.5" },
+    { "PinName": "i_ki", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "0.05" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeProcessCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_ssrHeatOut", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "ssrHeatOut" }
+  ]
+}

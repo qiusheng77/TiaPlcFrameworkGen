@@ -1,0 +1,93 @@
+FUNCTION_BLOCK "FB_MotorStarDelta"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_mainFbk : Bool;
+      i_faultInput : Bool;
+      i_starTime : Time := T#6S;
+   END_VAR
+   VAR_OUTPUT 
+      o_kmMain : Bool;
+      o_kmStar : Bool;
+      o_kmDelta : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statHoldRun : Bool := FALSE;
+      statStep : Int := 0;       // 0=停机, 10=星型启动, 20=星转角切换死区, 30=三角全压运行
+      instStarTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instSwitchTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instFbkTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempRunCmd : Bool;
+   END_VAR
+BEGIN
+   IF #i_reset AND NOT #i_faultInput THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_faultInput THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+      #statHoldRun := FALSE;
+   END_IF;
+
+   IF NOT #i_interlockOk OR #iq_ctrl.error THEN
+      #statHoldRun := FALSE;
+      #tempRunCmd := FALSE;
+   ELSIF #i_autoMode THEN
+      #statHoldRun := FALSE;
+      #tempRunCmd := #iq_ctrl.cmdAutoRun;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualStop THEN
+         #statHoldRun := FALSE;
+         #iq_ctrl.cmdManualStop := FALSE;
+      ELSIF #iq_ctrl.cmdManualStart THEN
+         #statHoldRun := TRUE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      END_IF;
+      #tempRunCmd := #statHoldRun OR #iq_ctrl.cmdManualJogFwd;
+   ELSE
+      #tempRunCmd := FALSE;
+   END_IF;
+
+   IF NOT #tempRunCmd THEN
+      #statStep := 0;
+   ELSIF #statStep = 0 THEN
+      #statStep := 10;
+   END_IF;
+
+   #instStarTmr(IN := (#statStep = 10), PT := #i_starTime);
+   IF #statStep = 10 AND #instStarTmr.Q THEN
+      #statStep := 20;
+   END_IF;
+
+   #instSwitchTmr(IN := (#statStep = 20), PT := T#100MS);
+   IF #statStep = 20 AND #instSwitchTmr.Q THEN
+      #statStep := 30;
+   END_IF;
+
+   #o_kmMain  := (#statStep >= 10) AND #i_interlockOk AND NOT #iq_ctrl.error;
+   #o_kmStar  := (#statStep = 10) AND #o_kmMain;
+   #o_kmDelta := (#statStep = 30) AND #o_kmMain AND NOT #o_kmStar;
+
+   #instFbkTmr(IN := #o_kmMain AND NOT #i_mainFbk, PT := T#3S);
+   IF #instFbkTmr.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 2;
+      #statStep := 0;
+      #o_kmMain := FALSE;
+      #o_kmStar := FALSE;
+      #o_kmDelta := FALSE;
+   END_IF;
+
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #iq_ctrl.error;
+   #iq_ctrl.isRunning := #o_kmMain;
+   #iq_ctrl.inDeadbandWait := (#statStep = 20);
+END_FUNCTION_BLOCK

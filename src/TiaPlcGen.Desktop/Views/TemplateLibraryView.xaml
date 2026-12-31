@@ -123,20 +123,46 @@
                 </Grid>
             </Border>
 
-            <!-- 右栏：模板接口清单与控制方法源码 -->
+            <!-- 右栏：模板接口清单与 SCL / LAD 梯形图双语言切换源码 -->
             <Border Grid.Column="4" Style="{StaticResource SurfaceCard}" Padding="16" ClipToBounds="True">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="10"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="8"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <StackPanel Grid.Row="0">
-                        <TextBlock x:Name="LblSelectedTemplateHeader" Text="模板接口清单与源码" FontWeight="Bold" FontSize="14"
-                                   Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="LblSelectedTemplateMethods" Text="" FontSize="11.5" Foreground="#2563EB" Margin="0,3,0,0" TextWrapping="Wrap"/>
-                    </StackPanel>
-                    <TextBox Grid.Row="2" x:Name="TxtTemplateDetail" IsReadOnly="True" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1"
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0">
+                            <TextBlock x:Name="LblSelectedTemplateHeader" Text="模板接口清单与源码" FontWeight="Bold" FontSize="14"
+                                       Foreground="{StaticResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="LblSelectedTemplateMethods" Text="" FontSize="11.5" Foreground="#2563EB" Margin="0,3,0,0" TextWrapping="Wrap"/>
+                        </StackPanel>
+                        <Button Grid.Column="1" Content="复制内容" Style="{StaticResource SecondaryButton}" Height="28" Padding="10,0" FontSize="11.5"
+                                VerticalAlignment="Top" Margin="8,0,0,0" Click="BtnCopyTemplateDetail_Click"/>
+                    </Grid>
+
+                    <!-- 块级 SCL / LAD 梯形图实时切换栏 -->
+                    <Border Grid.Row="2" Background="#F1F5F9" CornerRadius="7" Padding="3" HorizontalAlignment="Left">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="TabTplScl" GroupName="TplLangTab" Style="{StaticResource SegmentedPillRadio}"
+                                         Height="27" Padding="11,0" IsChecked="True" Content="SCL 纯代码" Checked="TplViewTab_Checked"/>
+                            <RadioButton x:Name="TabTplLadDiagram" GroupName="TplLangTab" Style="{StaticResource SegmentedPillRadio}"
+                                         Height="27" Padding="11,0" Content="LAD 梯形图逻辑" Checked="TplViewTab_Checked"/>
+                            <RadioButton x:Name="TabTplLadXml" GroupName="TplLangTab" Style="{StaticResource SegmentedPillRadio}"
+                                         Height="27" Padding="11,0" Content="LAD 博途 XML" Checked="TplViewTab_Checked"/>
+                            <RadioButton x:Name="TabTplManifest" GroupName="TplLangTab" Style="{StaticResource SegmentedPillRadio}"
+                                         Height="27" Padding="11,0" Content="接口清单 (JSON)" Checked="TplViewTab_Checked"/>
+                        </StackPanel>
+                    </Border>
+
+                    <TextBox Grid.Row="4" x:Name="TxtTemplateDetail" IsReadOnly="True" Background="#0F172A" Foreground="#E2E8F0"
+                             BorderBrush="#1E293B" BorderThickness="1"
                              FontFamily="Consolas, Microsoft YaHei UI" FontSize="12.2" Padding="12"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
                 </Grid>

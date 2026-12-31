@@ -42,12 +42,12 @@ namespace TiaPlcGen.Desktop
 
             try
             {
-                // 1. 验证外置分层模板库加载（11 执行器 + 8 工业通讯协议）及自定义分层管理
+                // 1. 验证外置分层模板库加载（30 套标准工业执行/过程/LGF模板 + 8 套工业通讯协议 = 38 套，8 大清晰分层）及自定义分层管理
                 string tplDir = MainWindow.LocateTemplatesDirectory();
                 var repo = new TemplateRepository(tplDir);
                 int count = repo.Reload();
                 var cats = repo.GetAllCategories();
-                Assert(count >= 19 && cats.Contains("电机与运动控制") && cats.Contains("气动执行器") && cats.Contains("工业通讯协议"),
+                Assert(count >= 38 && cats.Count >= 8 && cats.Contains("电机与运动控制") && cats.Contains("阀门与过程控制") && cats.Contains("通用算法与统计 (LGF)") && cats.Contains("工业通讯协议"),
                     $"外置分层模板库加载完整 (模板总数={count}, 分层数={cats.Count}: {string.Join("/", cats)})");
 
                 bool catAdded = repo.AddCategory("测试分层A");
@@ -289,6 +289,51 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                             ? "西门子 Portal V17 官方 XSD Schema 严格校验降版本后的全部 LAD 梯形图 XML 零误差通过！"
                             : "V17 官方 XSD 校验失败: " + string.Join("; ", v17LadErrors));
                 }
+
+                // 9b. 单块级 SCL/LAD 混编验证：在 AllScl 全局模式下单独将 1 台设备切为 LAD 梯形图，验证无重名冲突且自动输出 XML
+                var mixSol = SolutionFactory.CreateMultiPlcDemo();
+                mixSol.GenerationMode = CodeGenMode.AllScl;
+                foreach (var p in mixSol.Plcs) p.GenerationMode = CodeGenMode.AllScl;
+                mixSol.Plcs[0].SubDevices[0].Actuators[0].BlockLanguage = BlockLanguageMode.Lad; // 顶升气缸单块切为 LAD
+                var mixPreview = ExportPackageService.BuildPreviewFilesForPlc(mixSol.Plcs[0], repo.GetTemplateDictionary());
+                bool hasSingleLadFb = mixPreview.Any(f => f.IsXml && f.FileName.Equals("FB_CylinderDouble.xml", StringComparison.OrdinalIgnoreCase));
+                var mixStdLib = mixPreview.FirstOrDefault(f => f.FileName.Equals("10_StandardLib.scl", StringComparison.OrdinalIgnoreCase));
+                bool noDupInScl = mixStdLib != null &&
+                                  mixStdLib.Content.IndexOf("FUNCTION_BLOCK \"FB_CylinderDouble\"", StringComparison.OrdinalIgnoreCase) < 0 &&
+                                  mixStdLib.Content.IndexOf("FUNCTION_BLOCK \"FB_MotorDirectRev\"", StringComparison.OrdinalIgnoreCase) >= 0;
+                Assert(hasSingleLadFb && noDupInScl,
+                    "单块级 SCL/LAD 独立混编验证通过（单设备切 LAD 自动输出 FB_CylinderDouble.xml 且不与 SCL 标准库重名）");
+
+                // 9c. 全部 38 套标准模板单块级 LAD 梯形图 XML 全量合成 + 西门子 V21/V17 官方 XSD 逐一严格校验
+                string allTplLadDirV21 = Path.Combine(Path.GetTempPath(), "TiaPlcGen_AllTemplatesLadV21");
+                string allTplLadDirV17 = Path.Combine(Path.GetTempPath(), "TiaPlcGen_AllTemplatesLadV17");
+                if (Directory.Exists(allTplLadDirV21)) Directory.Delete(allTplLadDirV21, true);
+                if (Directory.Exists(allTplLadDirV17)) Directory.Delete(allTplLadDirV17, true);
+                Directory.CreateDirectory(allTplLadDirV21);
+                Directory.CreateDirectory(allTplLadDirV17);
+                int synthCount = 0;
+                foreach (var tpl in repo.GetAllTemplates())
+                {
+                    string ladV21 = SimaticMlBlockLadSynthesizer.GetOrSynthesizeBlockLadXml(tpl, TiaVersion.V21);
+                    string ladV17 = SimaticMlBlockLadSynthesizer.GetOrSynthesizeBlockLadXml(tpl, TiaVersion.V17);
+                    string diagram = SimaticMlBlockLadSynthesizer.BuildReadableLadderDiagram(tpl);
+                    if (!string.IsNullOrWhiteSpace(ladV21) && !string.IsNullOrWhiteSpace(ladV17) && !string.IsNullOrWhiteSpace(diagram))
+                    {
+                        File.WriteAllText(Path.Combine(allTplLadDirV21, tpl.Id + ".xml"), ladV21, new UTF8Encoding(false));
+                        File.WriteAllText(Path.Combine(allTplLadDirV17, tpl.Id + ".xml"), ladV17, new UTF8Encoding(false));
+                        synthCount++;
+                    }
+                }
+                var allV21Errs = Directory.Exists(v21SchemaDir)
+                    ? ValidateLadXmlFilesAgainstOfficialXsd(allTplLadDirV21, Path.Combine(v21SchemaDir, "SW.PlcBlocks.LADFBD_v5.xsd"), Path.Combine(v21SchemaDir, "SW.InterfaceSections_v5.xsd"))
+                    : new List<string>();
+                var allV17Errs = Directory.Exists(v17SchemaDir)
+                    ? ValidateLadXmlFilesAgainstOfficialXsd(allTplLadDirV17, Path.Combine(v17SchemaDir, "SW.PlcBlocks.LADFBD_v4.xsd"), Path.Combine(v17SchemaDir, "SW.InterfaceSections_v4.xsd"))
+                    : new List<string>();
+                Assert(synthCount == count && allV21Errs.Count == 0 && allV17Errs.Count == 0,
+                    allV21Errs.Count == 0 && allV17Errs.Count == 0
+                        ? $"全部 {synthCount} 套标准模板单块 LAD 梯形图 XML 均通过西门子 V21 & V17 官方 XSD Schema 零误差校验！"
+                        : $"模板 LAD XSD 校验失败: V21={string.Join("; ", allV21Errs.Take(3))} | V17={string.Join("; ", allV17Errs.Take(3))}");
 
                 // 10. 验证本机多版本博途环境探测及 V21 Openness 分层生成块重载 API
                 var portals = TiaEnvironmentDetector.DetectInstalledPortals();

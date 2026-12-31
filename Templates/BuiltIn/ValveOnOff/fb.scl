@@ -1,0 +1,60 @@
+FUNCTION_BLOCK "FB_ValveOnOff"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_closedFbk : Bool;
+      i_openedFbk : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_openCmd : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeCylinderCtrl";
+   END_VAR
+   VAR 
+      statReqOpen : Bool := FALSE;
+      instOpenTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instCloseTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF NOT #i_interlockOk OR #iq_ctrl.error THEN
+      #statReqOpen := FALSE;
+   ELSIF #i_autoMode THEN
+      #statReqOpen := #iq_ctrl.cmdAutoWork;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualWork THEN
+         #statReqOpen := TRUE;
+         #iq_ctrl.cmdManualWork := FALSE;
+      ELSIF #iq_ctrl.cmdManualHome THEN
+         #statReqOpen := FALSE;
+         #iq_ctrl.cmdManualHome := FALSE;
+      END_IF;
+   END_IF;
+
+   #o_openCmd := #statReqOpen AND #i_interlockOk AND NOT #iq_ctrl.error;
+
+   #instOpenTmr(IN := #o_openCmd AND NOT #i_openedFbk AND NOT #iq_ctrl.bypassSensor, PT := T#5S);
+   #instCloseTmr(IN := NOT #o_openCmd AND NOT #i_closedFbk AND NOT #iq_ctrl.bypassSensor, PT := T#5S);
+
+   IF #instOpenTmr.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+   ELSIF #instCloseTmr.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 2;
+   END_IF;
+
+   #iq_ctrl.atWork := #i_openedFbk OR (#o_openCmd AND #iq_ctrl.bypassSensor);
+   #iq_ctrl.atHome := #i_closedFbk OR (NOT #o_openCmd AND #iq_ctrl.bypassSensor);
+   #iq_ctrl.outWorkState := #o_openCmd;
+   #iq_ctrl.outHomeState := NOT #o_openCmd;
+END_FUNCTION_BLOCK

@@ -1,0 +1,73 @@
+FUNCTION_BLOCK "FB_PidTempPwm"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_tempRawAi : Int;         // 温度模块读数 (S7-1200 TC/RTD 0.1℃单位)
+      i_overTempSw : Bool;       // 独立超温开关 (TRUE=超温故障)
+      i_kp : Real := 2.5;
+      i_ki : Real := 0.05;
+   END_VAR
+   VAR_OUTPUT 
+      o_ssrHeatOut : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeProcessCtrl";
+   END_VAR
+   VAR 
+      statIntegral : Real := 0.0;
+      statPwmCycleMs : DInt := 2000;
+      instSampleTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instPwmTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempErr : Real;
+      tempOut : Real;
+      tempOnMs : DInt;
+   END_VAR
+BEGIN
+   IF #i_reset AND NOT #i_overTempSw THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   // 断偶与超温诊断 (>32000 或 <-2000)
+   IF #i_overTempSw THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+   ELSIF #i_tempRawAi > 32000 OR #i_tempRawAi < -2000 THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 2;
+   END_IF;
+
+   #iq_ctrl.processVal := INT_TO_REAL(#i_tempRawAi) / 10.0;
+
+   IF #iq_ctrl.cmdResetValue THEN
+      #statIntegral := 0.0;
+      #iq_ctrl.cmdResetValue := FALSE;
+   END_IF;
+
+   // 100ms 定时采样执行抗积分饱和 PI 运算
+   #instSampleTmr(IN := NOT #instSampleTmr.Q, PT := T#100MS);
+   IF NOT #i_interlockOk OR #iq_ctrl.error OR NOT #iq_ctrl.cmdEnable THEN
+      #iq_ctrl.outputPct := 0.0;
+      #statIntegral := 0.0;
+   ELSIF NOT #iq_ctrl.cmdManualOut AND #instSampleTmr.Q AND NOT #iq_ctrl.cmdHold THEN
+      #tempErr := #iq_ctrl.setPoint - #iq_ctrl.processVal;
+      #statIntegral := #statIntegral + #tempErr * #i_ki;
+      IF #statIntegral > 100.0 THEN #statIntegral := 100.0; END_IF;
+      IF #statIntegral < 0.0 THEN #statIntegral := 0.0; END_IF;
+      #tempOut := #tempErr * #i_kp + #statIntegral;
+      IF #tempOut > 100.0 THEN #tempOut := 100.0; END_IF;
+      IF #tempOut < 0.0 THEN #tempOut := 0.0; END_IF;
+      #iq_ctrl.outputPct := #tempOut;
+   END_IF;
+
+   // 2 秒周期占空比 PWM 脉冲驱动 SSR
+   #instPwmTmr(IN := NOT #instPwmTmr.Q, PT := T#2S);
+   #tempOnMs := REAL_TO_DINT((#iq_ctrl.outputPct / 100.0) * DINT_TO_REAL(#statPwmCycleMs));
+   #o_ssrHeatOut := #iq_ctrl.cmdEnable AND #i_interlockOk AND NOT #iq_ctrl.error AND (TIME_TO_DINT(#instPwmTmr.ET) < #tempOnMs) AND (#iq_ctrl.outputPct > 1.0);
+
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #iq_ctrl.error;
+   #iq_ctrl.isActive := #iq_ctrl.cmdEnable AND #iq_ctrl.isReady;
+   #iq_ctrl.atTarget := #iq_ctrl.isActive AND (ABS(#iq_ctrl.setPoint - #iq_ctrl.processVal) <= 2.0);
+END_FUNCTION_BLOCK

@@ -1,0 +1,41 @@
+FUNCTION_BLOCK "FB_LgfRamp"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_riseStep : Real := 2.5;  // 每 100ms 允许最大上升量 (0..100%)
+      i_fallStep : Real := 5.0;  // 每 100ms 允许最大下降量 (0..100%)
+   END_VAR
+   VAR_OUTPUT 
+      o_rampOutAo : Int;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeAnalogCtrl";
+   END_VAR
+   VAR 
+      statCurrVal : Real := 0.0;
+      instTick {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempTarget : Real;
+   END_VAR
+BEGIN
+   #tempTarget := SEL(G := #i_interlockOk, IN0 := 0.0, IN1 := #iq_ctrl.simValue);
+   IF #tempTarget < 0.0 THEN #tempTarget := 0.0; END_IF;
+   IF #tempTarget > 100.0 THEN #tempTarget := 100.0; END_IF;
+
+   #instTick(IN := NOT #instTick.Q, PT := T#100MS);
+   IF NOT #i_interlockOk THEN
+      #statCurrVal := 0.0;
+   ELSIF #instTick.Q THEN
+      IF #statCurrVal < #tempTarget THEN
+         #statCurrVal := #statCurrVal + #i_riseStep;
+         IF #statCurrVal > #tempTarget THEN #statCurrVal := #tempTarget; END_IF;
+      ELSIF #statCurrVal > #tempTarget THEN
+         #statCurrVal := #statCurrVal - #i_fallStep;
+         IF #statCurrVal < #tempTarget THEN #statCurrVal := #tempTarget; END_IF;
+      END_IF;
+   END_IF;
+
+   #iq_ctrl.scaledValue := #statCurrVal;
+   #o_rampOutAo := REAL_TO_INT((#statCurrVal / 100.0) * 27648.0);
+   #iq_ctrl.normalOk := #i_interlockOk;
+END_FUNCTION_BLOCK

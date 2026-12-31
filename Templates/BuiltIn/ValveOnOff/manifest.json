@@ -1,0 +1,31 @@
+{
+  "Id": "ValveOnOff",
+  "Name": "两通开关阀 · 角座阀/球阀 (FB_ValveOnOff)",
+  "Category": "阀门与过程控制",
+  "Description": "参考西门子 LBP_Vlv 拆解：支持流体管路开关电磁阀/气动球阀的开闭限位反馈、开阀/关阀超时诊断与故障安全关断。",
+  "SupportedMethods": [ "安全联锁故障关断", "开/关双限位校验", "阀门卡滞超时报警", "手自动无扰切换", "虚拟仿真模式" ],
+  "FbName": "FB_ValveOnOff",
+  "UdtName": "typeCylinderCtrl",
+  "NonOptimizedByteSize": 8,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "closedFbk", "DisplayName": "阀门全关限位反馈", "Suffix": "Closed", "DataType": "Bool" },
+    { "Role": "openedFbk", "DisplayName": "阀门全开限位反馈", "Suffix": "Opened", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "openCmd", "DisplayName": "开阀电磁阀控制输出", "Suffix": "OpenOut", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_closedFbk", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "closedFbk" },
+    { "PinName": "i_openedFbk", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "openedFbk" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeCylinderCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_openCmd", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "openCmd" }
+  ]
+}

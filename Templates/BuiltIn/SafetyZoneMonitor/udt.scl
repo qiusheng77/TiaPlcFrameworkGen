@@ -1,0 +1,26 @@
+TYPE "typeDeviceAuxCtrl"
+VERSION : 0.1
+   STRUCT
+      cmdTrigger : Bool;         // +0.0 手动触发/手动点亮/复位释放
+      cmdMuteOrClear : Bool;     // +0.1 消音/统计清零/清除结果
+      cmdAutoTrigger : Bool;     // +0.2 自动流程触发指令
+      cmdBypass : Bool;          // +0.3 屏蔽检测/维护旁路开关
+      rsv0_4 : Bool;
+      rsv0_5 : Bool;
+      rsv0_6 : Bool;
+      rsv0_7 : Bool;
+      rsvByte1 : Byte;           // +1   偶数字节对齐
+      isReady : Bool;            // +2.0 外设/安全回路就绪
+      isActive : Bool;           // +2.1 触发中/通过PASS/信号有效
+      error : Bool;              // +2.2 综合故障/超时/安全触发
+      resultFail : Bool;         // +2.3 视觉NG/读码失败/堵料标志
+      rsv2_4 : Bool;
+      rsv2_5 : Bool;
+      rsv2_6 : Bool;
+      rsv2_7 : Bool;
+      rsvByte3 : Byte;           // +3   偶数字节对齐
+      errorCode : Int;           // +4   0=正常, 1=超时, 2=连续NG/硬件异常, 3=通道不一致
+      auxValue : Int;            // +6   辅助数值 (良率x10 / 节拍0.1s / 连续NG数)
+      countTotal : DInt;         // +8   累计触发/过料/产能总数 (总计严格 12 字节!)
+   END_STRUCT;
+END_TYPE

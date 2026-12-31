@@ -1,0 +1,84 @@
+FUNCTION_BLOCK "FB_VisionTrigger"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_reset : Bool;
+      i_camReady : Bool;
+      i_resOk : Bool;
+      i_resNg : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_trigOut : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeDeviceAuxCtrl";
+   END_VAR
+   VAR 
+      statStep : Int := 0;       // 0=待机, 10=发触发脉冲, 20=等待结果
+      statPrevReq : Bool := FALSE;
+      statConsecNg : Int := 0;
+      instPulseTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instTimeout {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempReq : Bool;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+      #statConsecNg := 0;
+      #statStep := 0;
+   END_IF;
+
+   #tempReq := (#i_autoMode AND #iq_ctrl.cmdAutoTrigger) OR #iq_ctrl.cmdTrigger;
+   IF #tempReq AND NOT #statPrevReq AND (#statStep = 0) THEN
+      #iq_ctrl.cmdTrigger := FALSE;
+      #iq_ctrl.isActive := FALSE;
+      #iq_ctrl.resultFail := FALSE;
+      IF #iq_ctrl.cmdBypass THEN
+         #iq_ctrl.isActive := TRUE;
+         #iq_ctrl.countTotal := #iq_ctrl.countTotal + 1;
+      ELSIF #i_camReady THEN
+         #statStep := 10;
+      ELSE
+         #iq_ctrl.error := TRUE;
+         #iq_ctrl.errorCode := 3;
+      END_IF;
+   END_IF;
+   #statPrevReq := #tempReq;
+
+   #instPulseTmr(IN := (#statStep = 10), PT := T#100MS);
+   #instTimeout(IN := (#statStep >= 10), PT := T#3S);
+
+   IF #statStep = 10 AND #instPulseTmr.Q THEN
+      #statStep := 20;
+   ELSIF #statStep = 20 THEN
+      IF #i_resOk THEN
+         #iq_ctrl.isActive := TRUE;
+         #iq_ctrl.resultFail := FALSE;
+         #statConsecNg := 0;
+         #iq_ctrl.countTotal := #iq_ctrl.countTotal + 1;
+         #statStep := 0;
+      ELSIF #i_resNg THEN
+         #iq_ctrl.isActive := FALSE;
+         #iq_ctrl.resultFail := TRUE;
+         #statConsecNg := #statConsecNg + 1;
+         #iq_ctrl.countTotal := #iq_ctrl.countTotal + 1;
+         IF #statConsecNg >= 3 THEN
+            #iq_ctrl.error := TRUE;
+            #iq_ctrl.errorCode := 2;
+         END_IF;
+         #statStep := 0;
+      END_IF;
+   END_IF;
+
+   IF #instTimeout.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+      #statStep := 0;
+   END_IF;
+
+   #o_trigOut := (#statStep = 10);
+   #iq_ctrl.isReady := #i_camReady AND (#statStep = 0) AND NOT #iq_ctrl.error;
+   #iq_ctrl.auxValue := #statConsecNg;
+END_FUNCTION_BLOCK

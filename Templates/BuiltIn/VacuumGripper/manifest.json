@@ -1,0 +1,32 @@
+{
+  "Id": "VacuumGripper",
+  "Name": "真空吸盘 · 吸取+破真空吹气 (FB_VacuumGripper)",
+  "Category": "气动执行器",
+  "Description": "SMT/搬运机械手标准真空吸取块：支持吸真空电磁阀、真空压力开关吸附建立确认、定时脉冲破真空吹气防粘料及掉落监测。",
+  "SupportedMethods": [ "真空吸附建立监控", "自动定时破真空吹气", "吸附超时/半途掉料报警", "手自动切换", "传感器虚拟旁路" ],
+  "FbName": "FB_VacuumGripper",
+  "UdtName": "typeCylinderCtrl",
+  "NonOptimizedByteSize": 8,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "vacSensor", "DisplayName": "真空度到达压力开关", "Suffix": "VacOk", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "vacValve", "DisplayName": "吸真空电磁阀", "Suffix": "VacOn", "DataType": "Bool" },
+    { "Role": "blowValve", "DisplayName": "破真空吹气电磁阀", "Suffix": "Blow", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_vacSensor", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "vacSensor" },
+    { "PinName": "i_blowPulseTime", "Section": "Input", "DataType": "Time", "BindKind": "Constant", "SourceKey": "T#300MS" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeCylinderCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_vacValve", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "vacValve" },
+    { "PinName": "o_blowValve", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "blowValve" }
+  ]
+}

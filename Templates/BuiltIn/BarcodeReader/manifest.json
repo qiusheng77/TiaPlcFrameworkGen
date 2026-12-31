@@ -1,0 +1,29 @@
+{
+  "Id": "BarcodeReader",
+  "Name": "扫码枪/RFID · 触发与重试握手 (FB_BarcodeReader)",
+  "Category": "视觉扫码与外设",
+  "Description": "标准条码/二维码/RFID 读头触发控制块：支持自动失败重试（最多3次）、读码超时报警、手动测试扫码与屏蔽旁路。",
+  "SupportedMethods": [ "扫码触发脉冲", "失败自动重试(3次)", "读码超时诊断", "扫码总数统计", "维护旁路免扫码" ],
+  "FbName": "FB_BarcodeReader",
+  "UdtName": "typeDeviceAuxCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "readOk", "DisplayName": "读码成功信号", "Suffix": "ReadOk", "DataType": "Bool" },
+    { "Role": "readNg", "DisplayName": "读码失败信号", "Suffix": "ReadNg", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "scanTrig", "DisplayName": "触发扫码输出", "Suffix": "ScanTrig", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_readOk", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "readOk" },
+    { "PinName": "i_readNg", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "readNg" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeDeviceAuxCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_scanTrig", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "scanTrig" }
+  ]
+}

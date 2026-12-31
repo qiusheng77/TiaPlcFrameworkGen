@@ -1,0 +1,33 @@
+{
+  "Id": "StackLightBuzzer",
+  "Name": "三色警示灯 · 蜂鸣器消音 (FB_StackLight)",
+  "Category": "安全与声光信号",
+  "Description": "标准设备声光塔灯控制块：自动运行绿灯、待机黄灯、故障红灯 1Hz 闪烁 + 蜂鸣器鸣叫，支持一键消音与新报警自动复鸣。",
+  "SupportedMethods": [ "红黄绿三色状态映射", "故障1Hz闪烁提示", "蜂鸣器一键消音", "新报警自动复鸣", "试灯自检模式" ],
+  "FbName": "FB_StackLight",
+  "UdtName": "typeDeviceAuxCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "muteBtn", "DisplayName": "外部蜂鸣器消音按钮", "Suffix": "MuteBtn", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "lampRed", "DisplayName": "红灯(故障报警)", "Suffix": "Red", "DataType": "Bool" },
+    { "Role": "lampYellow", "DisplayName": "黄灯(待机/手动)", "Suffix": "Yellow", "DataType": "Bool" },
+    { "Role": "lampGreen", "DisplayName": "绿灯(自动运行)", "Suffix": "Green", "DataType": "Bool" },
+    { "Role": "buzzer", "DisplayName": "报警蜂鸣器", "Suffix": "Buzzer", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_eStopOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_muteBtn", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "muteBtn" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeDeviceAuxCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_lampRed", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "lampRed" },
+    { "PinName": "o_lampYellow", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "lampYellow" },
+    { "PinName": "o_lampGreen", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "lampGreen" },
+    { "PinName": "o_buzzer", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "buzzer" }
+  ]
+}

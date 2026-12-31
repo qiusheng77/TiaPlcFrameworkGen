@@ -1,0 +1,36 @@
+{
+  "Id": "MotorStarDelta",
+  "Name": "星三角降压电机 · 延时切换 (FB_MotorStarDelta)",
+  "Category": "电机与运动控制",
+  "Description": "参考西门子 LBC 标准拆解：支持大功率风机/水泵星三角降压启动，具备主/星/角三接触器顺序控制、星转角死区防短路互锁与热继保护。",
+  "SupportedMethods": [ "星型降压启动", "定时切换三角全压", "星角硬件/软件互锁", "吸合反馈超时", "热继过载保护" ],
+  "FbName": "FB_MotorStarDelta",
+  "UdtName": "typeMotorCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "mainFbk", "DisplayName": "主接触器运行反馈", "Suffix": "MainFbk", "DataType": "Bool" },
+    { "Role": "faultInput", "DisplayName": "热继过载故障", "Suffix": "Fault", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "kmMain", "DisplayName": "主接触器KM1", "Suffix": "KmMain", "DataType": "Bool" },
+    { "Role": "kmStar", "DisplayName": "星型接触器KM2", "Suffix": "KmStar", "DataType": "Bool" },
+    { "Role": "kmDelta", "DisplayName": "三角接触器KM3", "Suffix": "KmDelta", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_mainFbk", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "mainFbk" },
+    { "PinName": "i_faultInput", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "faultInput" },
+    { "PinName": "i_starTime", "Section": "Input", "DataType": "Time", "BindKind": "Constant", "SourceKey": "T#6S" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotorCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_kmMain", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "kmMain" },
+    { "PinName": "o_kmStar", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "kmStar" },
+    { "PinName": "o_kmDelta", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "kmDelta" }
+  ]
+}

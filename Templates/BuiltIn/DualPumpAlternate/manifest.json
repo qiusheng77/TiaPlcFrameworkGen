@@ -1,0 +1,33 @@
+{
+  "Id": "DualPumpAlternate",
+  "Name": "双泵主备轮换 · 故障无缝切换 (FB_DualPumpAlt)",
+  "Category": "阀门与过程控制",
+  "Description": "拆解自工业泵组标准模板：实现 1用1备两台泵自动轮换启停平衡磨损，当主泵故障时毫秒级自动切入备用泵保障工艺不断流。",
+  "SupportedMethods": [ "双泵启停自动轮换", "主泵故障无缝切备泵", "液位/需求联锁启动", "双泵全故障总报警", "手动单独启停" ],
+  "FbName": "FB_DualPumpAlt",
+  "UdtName": "typeMotorCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "pump1Fault", "DisplayName": "1号泵热继故障", "Suffix": "P1Fault", "DataType": "Bool" },
+    { "Role": "pump2Fault", "DisplayName": "2号泵热继故障", "Suffix": "P2Fault", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "pump1Out", "DisplayName": "1号泵启动输出", "Suffix": "Pump1", "DataType": "Bool" },
+    { "Role": "pump2Out", "DisplayName": "2号泵启动输出", "Suffix": "Pump2", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_pump1Fault", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "pump1Fault" },
+    { "PinName": "i_pump2Fault", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "pump2Fault" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotorCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_pump1Out", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "pump1Out" },
+    { "PinName": "o_pump2Out", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "pump2Out" }
+  ]
+}

@@ -6,6 +6,7 @@ using System.Text;
 using System.Windows;
 using System.Windows.Controls;
 using Newtonsoft.Json;
+using TiaPlcGen.Core.Generators;
 using TiaPlcGen.Core.Models;
 using TiaPlcGen.Desktop.State;
 
@@ -106,38 +107,69 @@ namespace TiaPlcGen.Desktop.Views
 
         private void LstTemplatesInCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
         {
-            if (LstTemplatesInCategory.SelectedItem is ActuatorTemplate tpl)
+            RenderSelectedTemplateDetail();
+        }
+
+        private void TplViewTab_Checked(object sender, RoutedEventArgs e)
+        {
+            if (TxtTemplateDetail == null) return;
+            RenderSelectedTemplateDetail();
+        }
+
+        private void RenderSelectedTemplateDetail()
+        {
+            if (!(LstTemplatesInCategory?.SelectedItem is ActuatorTemplate tpl)) return;
+
+            LblSelectedTemplateHeader.Text = (!string.IsNullOrWhiteSpace(tpl.FbName) && tpl.Name.IndexOf(tpl.FbName, StringComparison.OrdinalIgnoreCase) >= 0)
+                ? tpl.Name
+                : $"{tpl.Name}   [{tpl.FbName}]";
+            LblSelectedTemplateMethods.Text = tpl.SupportedMethods != null && tpl.SupportedMethods.Count > 0
+                ? "已封装方法：" + string.Join("  ·  ", tpl.SupportedMethods)
+                : (tpl.Description ?? string.Empty);
+
+            CmbMoveTargetCategory.SelectedItem = tpl.Category;
+
+            var targetVer = _ws?.Solution?.TargetTiaVersion ?? TiaVersion.V21;
+            if (TabTplLadDiagram?.IsChecked == true)
             {
-                LblSelectedTemplateHeader.Text = (!string.IsNullOrWhiteSpace(tpl.FbName) && tpl.Name.IndexOf(tpl.FbName, StringComparison.OrdinalIgnoreCase) >= 0)
-                    ? tpl.Name
-                    : $"{tpl.Name}   [{tpl.FbName}]";
-                LblSelectedTemplateMethods.Text = tpl.SupportedMethods != null && tpl.SupportedMethods.Count > 0
-                    ? "已封装方法：" + string.Join("  ·  ", tpl.SupportedMethods)
-                    : (tpl.Description ?? string.Empty);
-
-                CmbMoveTargetCategory.SelectedItem = tpl.Category;
-
-                var sb = new StringBuilder();
-                sb.AppendLine($"// 所属分层: {tpl.Category} | 类型: {(tpl.IsBuiltIn ? "内置标准模板" : "用户自定义模板")}");
-                sb.AppendLine($"// 模板目录: {tpl.DirectoryPath}");
-                sb.AppendLine($"// {AppBranding.SupportTag}");
-                if (!string.IsNullOrWhiteSpace(tpl.FbSclContent))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("// ==================== 标准功能块源码 (fb.scl) ====================");
-                    sb.AppendLine(tpl.FbSclContent);
-                }
-                if (!string.IsNullOrWhiteSpace(tpl.UdtSclContent))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("// ==================== 配套数据类型 (udt.scl) ====================");
-                    sb.AppendLine(tpl.UdtSclContent);
-                }
-                sb.AppendLine();
-                sb.AppendLine("// ==================== 接口清单 (manifest.json) ====================");
-                sb.AppendLine(JsonConvert.SerializeObject(tpl, Formatting.Indented));
-                TxtTemplateDetail.Text = sb.ToString();
+                TxtTemplateDetail.Text = SimaticMlBlockLadSynthesizer.BuildReadableLadderDiagram(tpl);
+                return;
             }
+            if (TabTplLadXml?.IsChecked == true)
+            {
+                TxtTemplateDetail.Text = SimaticMlBlockLadSynthesizer.GetOrSynthesizeBlockLadXml(tpl, targetVer);
+                return;
+            }
+            if (TabTplManifest?.IsChecked == true)
+            {
+                TxtTemplateDetail.Text = JsonConvert.SerializeObject(tpl, Formatting.Indented);
+                return;
+            }
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"// 所属分层: {tpl.Category} | 类型: {(tpl.IsBuiltIn ? "内置标准模板" : "用户自定义模板")} | 支持 SCL / LAD 双语言生成");
+            sb.AppendLine($"// 模板目录: {tpl.DirectoryPath}");
+            sb.AppendLine($"// {AppBranding.SupportTag}");
+            if (!string.IsNullOrWhiteSpace(tpl.FbSclContent))
+            {
+                sb.AppendLine();
+                sb.AppendLine("// ==================== 标准功能块源码 (fb.scl) ====================");
+                sb.AppendLine(tpl.FbSclContent);
+            }
+            if (!string.IsNullOrWhiteSpace(tpl.UdtSclContent))
+            {
+                sb.AppendLine();
+                sb.AppendLine("// ==================== 配套数据类型 (udt.scl) ====================");
+                sb.AppendLine(tpl.UdtSclContent);
+            }
+            TxtTemplateDetail.Text = sb.ToString();
+        }
+
+        private void BtnCopyTemplateDetail_Click(object sender, RoutedEventArgs e)
+        {
+            if (string.IsNullOrWhiteSpace(TxtTemplateDetail?.Text)) return;
+            Clipboard.SetText(TxtTemplateDetail.Text);
+            _ws?.ReportStatus("已复制当前模板内容到剪贴板");
         }
 
         private void BtnAddCategory_Click(object sender, RoutedEventArgs e)

@@ -1,0 +1,37 @@
+FUNCTION_BLOCK "FB_LgfFilter"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_rawValue : Int;
+      i_scaleMin : Real := 0.0;
+      i_scaleMax : Real := 100.0;
+      i_alpha : Real := 0.15;    // 滤波系数 (0.01..1.0, 越小越平滑)
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeAnalogCtrl";
+   END_VAR
+   VAR 
+      statInit : Bool := FALSE;
+      statFiltered : Real := 0.0;
+      tempRawEng : Real;
+      tempAlpha : Real;
+   END_VAR
+BEGIN
+   #tempRawEng := #i_scaleMin + (INT_TO_REAL(#i_rawValue) / 27648.0) * (#i_scaleMax - #i_scaleMin);
+   #tempAlpha := #i_alpha;
+   IF #tempAlpha < 0.01 THEN #tempAlpha := 0.01; END_IF;
+   IF #tempAlpha > 1.0 THEN #tempAlpha := 1.0; END_IF;
+
+   IF #iq_ctrl.cmdSimEnable THEN
+      #statFiltered := #iq_ctrl.simValue;
+   ELSIF NOT #statInit THEN
+      #statFiltered := #tempRawEng;
+      #statInit := TRUE;
+   ELSE
+      #statFiltered := #statFiltered + #tempAlpha * (#tempRawEng - #statFiltered);
+   END_IF;
+
+   #iq_ctrl.scaledValue := #statFiltered;
+   #iq_ctrl.warnHigh := (#statFiltered >= #iq_ctrl.highAlarmLimit) AND NOT #iq_ctrl.cmdBypassAlarm;
+   #iq_ctrl.normalOk := NOT #iq_ctrl.error;
+END_FUNCTION_BLOCK

@@ -1,0 +1,70 @@
+FUNCTION_BLOCK "FB_VacuumGripper"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_vacSensor : Bool;
+      i_blowPulseTime : Time := T#300MS;
+   END_VAR
+   VAR_OUTPUT 
+      o_vacValve : Bool;
+      o_blowValve : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeCylinderCtrl";
+   END_VAR
+   VAR 
+      statReqVac : Bool := FALSE;
+      statPrevVac : Bool := FALSE;
+      statBlowing : Bool := FALSE;
+      instVacTimeout {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instBlowTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF NOT #i_interlockOk THEN
+      #statReqVac := FALSE;
+   ELSIF #i_autoMode THEN
+      #statReqVac := #iq_ctrl.cmdAutoWork;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualWork THEN
+         #statReqVac := TRUE;
+         #iq_ctrl.cmdManualWork := FALSE;
+      ELSIF #iq_ctrl.cmdManualHome THEN
+         #statReqVac := FALSE;
+         #iq_ctrl.cmdManualHome := FALSE;
+      END_IF;
+   END_IF;
+
+   // 由吸真空转为释放时，自动触发定时破真空吹气脉冲
+   IF #statPrevVac AND NOT #statReqVac THEN
+      #statBlowing := TRUE;
+   END_IF;
+   #statPrevVac := #statReqVac;
+
+   #instBlowTmr(IN := #statBlowing, PT := #i_blowPulseTime);
+   IF #instBlowTmr.Q OR #statReqVac THEN
+      #statBlowing := FALSE;
+   END_IF;
+
+   #o_vacValve := #statReqVac AND #i_interlockOk;
+   #o_blowValve := #statBlowing AND NOT #o_vacValve AND #i_interlockOk;
+
+   #instVacTimeout(IN := #o_vacValve AND NOT #i_vacSensor AND NOT #iq_ctrl.bypassSensor, PT := T#2S);
+   IF #instVacTimeout.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+   END_IF;
+
+   #iq_ctrl.atWork := (#o_vacValve AND #i_vacSensor) OR (#o_vacValve AND #iq_ctrl.bypassSensor);
+   #iq_ctrl.atHome := NOT #o_vacValve AND NOT #i_vacSensor;
+   #iq_ctrl.outWorkState := #o_vacValve;
+   #iq_ctrl.outHomeState := #o_blowValve;
+END_FUNCTION_BLOCK

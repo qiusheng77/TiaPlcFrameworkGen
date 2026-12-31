@@ -294,6 +294,12 @@ namespace TiaPlcGen.Desktop
             _ws.LoadSolution(SolutionFactory.CreateBlankTemplate(), ArchSelectedNodeKind.Station);
             CaptureCurrent("02_blank_template_created.png");
 
+            // 2b. 选中具体设备节点：验收两级分类级联选择 + 紧凑 IO 表 + 右侧单块 LAD 梯形图实时切换
+            var demoSol = SolutionFactory.CreateMinimalStarter();
+            demoSol.Plcs[0].SubDevices[0].Actuators[0].BlockLanguage = BlockLanguageMode.Lad;
+            _ws.LoadSolution(demoSol, ArchSelectedNodeKind.Actuator);
+            CaptureCurrent("02b_actuator_compact_lad.png");
+
             // 3. 载入起步模板并查看 PLC 根节点的 8 大工业通讯协议与分层目录预览
             _ws.LoadSolution(SolutionFactory.CreateMinimalStarter(), ArchSelectedNodeKind.PlcRoot);
             _ws.CurrentPlc.CommSuite.EnableModbusRtuMaster = true;
@@ -305,9 +311,9 @@ namespace TiaPlcGen.Desktop
             ViewModeling.ShowPlcCommSuiteTab();
             CaptureCurrent("03_plc_comm_suite.png");
 
-            // 4. 三栏分层模板库视图
+            // 4. 三栏分层模板库视图（8 大工业分层、38 套模板、块级 SCL/LAD 切换）
             NavTemplates.IsChecked = true;
-            ViewTemplates.SelectCategory("工业通讯协议");
+            ViewTemplates.SelectCategory("阀门与过程控制");
             CaptureCurrent("04_layered_templates.png");
 
             // 5. 分层代码预览（集中报警/手自动总控 DB_CentralCtrl）

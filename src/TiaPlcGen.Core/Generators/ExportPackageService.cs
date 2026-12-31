@@ -138,15 +138,18 @@ namespace TiaPlcGen.Core.Generators
 
             var sclFiles = SclFrameworkGenerator.GenerateAllSclFiles(project, templates);
             var xmlFiles = SimaticMlLadGenerator.GenerateSimaticMlFiles(project, templates);
+            var ladStationFiles = new HashSet<string>(
+                project.SubDevices
+                    .Where(s => TiaFolderLayout.ResolveStationDevicesUseLad(project, s))
+                    .Select(s => $"22_{TiaFolderLayout.Prefix(s)}_FB_Devices.scl"),
+                StringComparer.OrdinalIgnoreCase);
+            bool ob1UseLad = TiaFolderLayout.ResolveOb1UseLad(project);
 
-            // 1. 筛选并写入 SCL 文件
+            // 1. 筛选并写入 SCL 文件（已被单块/工位级 LAD XML 替代的文件自动跳过，零冲突）
             foreach (var f in sclFiles)
             {
-                // 在 HybridSclLad / AllLad 模式下，工位设备驱动 FB 与主循环 OB1 由原生 LAD XML 替代；
-                // 但 UDT、隔离映射块 DB_IO_StXX、DB_HMI_StXX、用户 IO 映射 FC_StXX_MapIn/Out、工艺步序、通信与实例 DB 仍由 SCL 生成
-                bool replacedByLad = project.GenerationMode != CodeGenMode.AllScl &&
-                                     (f.FileName.EndsWith("_FB_Devices.scl", StringComparison.OrdinalIgnoreCase) ||
-                                      f.FileName.Equals("95_OB1_Main.scl", StringComparison.OrdinalIgnoreCase));
+                bool replacedByLad = ladStationFiles.Contains(f.FileName) ||
+                                     (ob1UseLad && f.FileName.Equals("95_OB1_Main.scl", StringComparison.OrdinalIgnoreCase));
                 if (replacedByLad) continue;
 
                 WriteGeneratedFile(outputRootDirectory, f);
@@ -154,15 +157,12 @@ namespace TiaPlcGen.Core.Generators
                 manifest.Items.Add(CreateManifestEntry(f));
             }
 
-            // 2. 在 HybridSclLad / AllLad 模式下写入原生梯形图 LAD XML 文件
-            if (project.GenerationMode != CodeGenMode.AllScl)
+            // 2. 写入全部激活的原生梯形图 LAD XML 文件（支持全局或任意单个设备/工位独立切为 LAD！）
+            foreach (var xf in xmlFiles)
             {
-                foreach (var xf in xmlFiles)
-                {
-                    WriteGeneratedFile(outputRootDirectory, xf);
-                    result.GeneratedFiles.Add(xf);
-                    manifest.Items.Add(CreateManifestEntry(xf));
-                }
+                WriteGeneratedFile(outputRootDirectory, xf);
+                result.GeneratedFiles.Add(xf);
+                manifest.Items.Add(CreateManifestEntry(xf));
             }
 
             // 按严格拓扑依赖顺序排序（确保 UDT -> 标准库 -> 隔离DB -> 设备驱动FB(SCL或LAD) -> 步序/映射 -> 通信/模式 -> 实例DB -> OB1）
@@ -234,19 +234,21 @@ namespace TiaPlcGen.Core.Generators
             var list = new List<GeneratedCodeFile>();
             var sclFiles = SclFrameworkGenerator.GenerateAllSclFiles(project, templates);
             var xmlFiles = SimaticMlLadGenerator.GenerateSimaticMlFiles(project, templates);
+            var ladStationFiles = new HashSet<string>(
+                project.SubDevices
+                    .Where(s => TiaFolderLayout.ResolveStationDevicesUseLad(project, s))
+                    .Select(s => $"22_{TiaFolderLayout.Prefix(s)}_FB_Devices.scl"),
+                StringComparer.OrdinalIgnoreCase);
+            bool ob1UseLad = TiaFolderLayout.ResolveOb1UseLad(project);
 
             foreach (var f in sclFiles)
             {
-                bool replacedByLad = project.GenerationMode != CodeGenMode.AllScl &&
-                                     (f.FileName.EndsWith("_FB_Devices.scl", StringComparison.OrdinalIgnoreCase) ||
-                                      f.FileName.Equals("95_OB1_Main.scl", StringComparison.OrdinalIgnoreCase));
+                bool replacedByLad = ladStationFiles.Contains(f.FileName) ||
+                                     (ob1UseLad && f.FileName.Equals("95_OB1_Main.scl", StringComparison.OrdinalIgnoreCase));
                 if (!replacedByLad) list.Add(f);
             }
 
-            if (project.GenerationMode != CodeGenMode.AllScl)
-            {
-                list.AddRange(xmlFiles);
-            }
+            list.AddRange(xmlFiles);
 
             return list.OrderBy(ComputeImportOrder).ThenBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
         }

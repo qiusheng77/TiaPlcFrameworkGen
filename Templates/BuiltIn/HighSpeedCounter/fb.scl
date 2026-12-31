@@ -1,0 +1,38 @@
+FUNCTION_BLOCK "FB_HighSpeedCounter"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_hscRawCount : DInt;
+      i_mmPerPulse : Real := 0.1;
+   END_VAR
+   VAR_OUTPUT 
+      o_targetReached : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeProcessCtrl";
+   END_VAR
+   VAR 
+      statZeroOffset : DInt := 0;
+      statLastCount : DInt := 0;
+      instSpeedTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #iq_ctrl.cmdResetValue THEN
+      #statZeroOffset := #i_hscRawCount;
+      #iq_ctrl.cmdResetValue := FALSE;
+   END_IF;
+
+   #iq_ctrl.processVal := DINT_TO_REAL(#i_hscRawCount - #statZeroOffset) * #i_mmPerPulse;
+
+   // 每 500ms 估算一次线速度 (mm/s -> 存入 outputPct 字段方便上位机监视)
+   #instSpeedTmr(IN := NOT #instSpeedTmr.Q, PT := T#500MS);
+   IF #instSpeedTmr.Q THEN
+      #iq_ctrl.outputPct := DINT_TO_REAL(#i_hscRawCount - #statLastCount) * #i_mmPerPulse * 2.0;
+      #statLastCount := #i_hscRawCount;
+   END_IF;
+
+   #iq_ctrl.isReady := TRUE;
+   #iq_ctrl.isActive := #iq_ctrl.cmdEnable;
+   #iq_ctrl.atTarget := #iq_ctrl.cmdEnable AND (#iq_ctrl.processVal >= #iq_ctrl.setPoint) AND (#iq_ctrl.setPoint > 0.0);
+   #o_targetReached := #iq_ctrl.atTarget;
+END_FUNCTION_BLOCK

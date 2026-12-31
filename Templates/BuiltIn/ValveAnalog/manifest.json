@@ -1,0 +1,27 @@
+{
+  "Id": "ValveAnalog",
+  "Name": "比例调节阀 · 模拟量开度闭环 (FB_ValveAnalog)",
+  "Category": "阀门与过程控制",
+  "Description": "参考西门子 LBP_VlvA 拆解：0~100% 开度指令线性转 0~27648 模拟量输出，实时监测阀位反馈 AI 偏差报警与急停安全归零。",
+  "SupportedMethods": [ "0~100%开度输出标定", "阀位反馈偏差超时报警", "急停安全归零", "软件仿真开度注入", "上下限安全限幅" ],
+  "FbName": "FB_ValveAnalog",
+  "UdtName": "typeAnalogCtrl",
+  "NonOptimizedByteSize": 16,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [],
+  "AiSlots": [
+    { "Role": "posFeedback", "DisplayName": "阀位开度模拟量反馈", "Suffix": "PosAi", "DataType": "Int" }
+  ],
+  "AoSlots": [
+    { "Role": "posOutput", "DisplayName": "调节阀开度控制输出", "Suffix": "PosAo", "DataType": "Int" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_posFeedbackRaw", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "posFeedback" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeAnalogCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_posOutputRaw", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "posOutput" }
+  ]
+}

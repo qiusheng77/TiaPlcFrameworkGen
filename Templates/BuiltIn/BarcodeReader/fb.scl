@@ -1,0 +1,66 @@
+FUNCTION_BLOCK "FB_BarcodeReader"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_reset : Bool;
+      i_readOk : Bool;
+      i_readNg : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_scanTrig : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeDeviceAuxCtrl";
+   END_VAR
+   VAR 
+      statBusy : Bool := FALSE;
+      statPrevReq : Bool := FALSE;
+      statRetryCnt : Int := 0;
+      instTimeout {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempReq : Bool;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+      #statBusy := FALSE;
+      #statRetryCnt := 0;
+   END_IF;
+
+   #tempReq := (#i_autoMode AND #iq_ctrl.cmdAutoTrigger) OR #iq_ctrl.cmdTrigger;
+   IF #tempReq AND NOT #statPrevReq AND NOT #statBusy THEN
+      #iq_ctrl.cmdTrigger := FALSE;
+      #iq_ctrl.isActive := FALSE;
+      #iq_ctrl.resultFail := FALSE;
+      IF #iq_ctrl.cmdBypass THEN
+         #iq_ctrl.isActive := TRUE;
+         #iq_ctrl.countTotal := #iq_ctrl.countTotal + 1;
+      ELSE
+         #statBusy := TRUE;
+         #statRetryCnt := 0;
+      END_IF;
+   END_IF;
+   #statPrevReq := #tempReq;
+
+   #instTimeout(IN := #statBusy, PT := T#2S);
+   IF #statBusy THEN
+      IF #i_readOk THEN
+         #statBusy := FALSE;
+         #iq_ctrl.isActive := TRUE;
+         #iq_ctrl.countTotal := #iq_ctrl.countTotal + 1;
+      ELSIF #i_readNg OR #instTimeout.Q THEN
+         #statRetryCnt := #statRetryCnt + 1;
+         IF #statRetryCnt >= 3 THEN
+            #statBusy := FALSE;
+            #iq_ctrl.resultFail := TRUE;
+            #iq_ctrl.error := TRUE;
+            #iq_ctrl.errorCode := 1;
+         END_IF;
+      END_IF;
+   END_IF;
+
+   #o_scanTrig := #statBusy;
+   #iq_ctrl.isReady := NOT #statBusy AND NOT #iq_ctrl.error;
+   #iq_ctrl.auxValue := #statRetryCnt;
+END_FUNCTION_BLOCK

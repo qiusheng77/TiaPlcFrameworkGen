@@ -5,10 +5,10 @@
     <Grid Margin="18,12,18,8">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
-            <RowDefinition Height="10"/>
-            <RowDefinition Height="0.95*" MinHeight="225"/>
             <RowDefinition Height="8"/>
-            <RowDefinition Height="1.25*" MinHeight="270"/>
+            <RowDefinition Height="1.15*" MinHeight="230"/>
+            <RowDefinition Height="10"/>
+            <RowDefinition Height="1.0*" MinHeight="255"/>
         </Grid.RowDefinitions>
 
         <!-- 第 0 行：极简多 PLC 控制器管理栏 -->
@@ -78,213 +78,303 @@
             </Grid>
         </Border>
 
-        <GridSplitter Grid.Row="3" Height="8" HorizontalAlignment="Stretch" VerticalAlignment="Center"
-                      Background="Transparent" Cursor="SizeNS"/>
+        <Grid Grid.Row="3">
+            <GridSplitter Height="10" HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                          Background="Transparent" Cursor="SizeNS"/>
+            <Border Width="44" Height="3" CornerRadius="1.5" Background="#CBD5E1"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"/>
+        </Grid>
 
-        <!-- 下半框：极简联动详情与隔离 IO 映射区 -->
-        <Border Grid.Row="4" Style="{StaticResource SurfaceCard}" Padding="16,12">
+        <!-- 下半框：紧凑双栏配置区（左：紧凑设备与IO表 | 右：块级 SCL / LAD 梯形图实时切换） -->
+        <Border Grid.Row="4" Style="{StaticResource SurfaceCard}" Padding="14,10">
             <Grid>
-                <!-- 情况 A：选中具体【设备节点】 -->
+                <!-- 情况 A：选中具体【设备节点】（左紧凑 IO 表 + 右可折叠块级 SCL/LAD 预览与切换） -->
                 <Grid x:Name="BottomPanelActuator" Visibility="Visible">
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="10"/>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="8"/>
-                        <RowDefinition Height="*"/>
-                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="ColActuatorLeft" Width="1.38*" MinWidth="520"/>
+                        <ColumnDefinition x:Name="ColActuatorSplit" Width="10"/>
+                        <ColumnDefinition x:Name="ColActuatorRight" Width="0.82*" MinWidth="300"/>
+                    </Grid.ColumnDefinitions>
 
-                    <Grid Grid.Row="0">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="1.1*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="0.95*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="2.0*"/>
-                            <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
+                    <!-- 左栏：紧凑属性 + 分类级联选型 + 精简 IO 表 -->
+                    <Grid Grid.Column="0">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="7"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="7"/>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="6"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
 
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" MaxWidth="220">
-                            <TextBlock x:Name="LblActuatorIoDbBadge" Text="DB_IO_St01" FontSize="11" FontWeight="Bold" FontFamily="Consolas" Foreground="#15803D"/>
-                            <TextBlock x:Name="LblSelectedBreadcrumb" Text="PLC_01 > 工位1" FontSize="12.8" FontWeight="Bold"
-                                       Foreground="{StaticResource AccentBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
-                        </StackPanel>
+                        <!-- 第 1 行：设备名 + 符号名 + 单块 SCL/LAD 独立语言切换 + 删除 -->
+                        <Grid Grid.Row="0">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="1.05*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="0.9*"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="8"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="设备名称" Style="{StaticResource FieldLabel}" Margin="0,0,0,2"/>
-                            <TextBox x:Name="TxtActuatorName" Style="{StaticResource ModernTextBox}" Height="31" TextChanged="TxtActuatorHeader_TextChanged"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="4">
-                            <TextBlock Text="符号名 (Symbol)" Style="{StaticResource FieldLabel}" Margin="0,0,0,2"/>
-                            <TextBox x:Name="TxtActuatorSymbol" Style="{StaticResource ModernTextBox}" Height="31" FontFamily="Consolas" TextChanged="TxtActuatorHeader_TextChanged"/>
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="6">
-                            <TextBlock Text="控制功能块模板" Style="{StaticResource FieldLabel}" Margin="0,0,0,2"/>
-                            <ComboBox x:Name="CmbProgramType" Style="{StaticResource ModernComboBox}" Height="31" DisplayMemberPath="DisplayTitle"
-                                      SelectionChanged="CmbProgramType_SelectionChanged"/>
-                        </StackPanel>
-
-                        <Button Grid.Column="8" Content="删除设备" Style="{StaticResource DangerGhostButton}" Height="31" VerticalAlignment="Bottom" Click="BtnDeleteActuator_Click"/>
-                    </Grid>
-
-                    <Grid Grid.Row="2">
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
-
-                        <Border Grid.Column="0" Background="#F1F5F9" CornerRadius="7" Padding="3">
-                            <StackPanel Orientation="Horizontal">
-                                <RadioButton x:Name="FilterAll" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="27" Padding="10,0" IsChecked="True" Content="全部 (0)" Checked="IoFilter_Checked"/>
-                                <RadioButton x:Name="FilterDi" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="27" Padding="10,0" Content="DI (0)" Checked="IoFilter_Checked"/>
-                                <RadioButton x:Name="FilterDo" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="27" Padding="10,0" Content="DO (0)" Checked="IoFilter_Checked"/>
-                                <RadioButton x:Name="FilterAi" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="27" Padding="10,0" Content="AI (0)" Checked="IoFilter_Checked"/>
-                                <RadioButton x:Name="FilterAo" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="27" Padding="10,0" Content="AO (0)" Checked="IoFilter_Checked"/>
-                                <RadioButton x:Name="FilterComm" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="27" Padding="10,0" Content="设备通讯" Checked="IoFilter_Checked"/>
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center" MaxWidth="145">
+                                <TextBlock x:Name="LblActuatorIoDbBadge" Text="DB_IO_St01" FontSize="10.5" FontWeight="Bold" FontFamily="Consolas" Foreground="#15803D"/>
+                                <TextBlock x:Name="LblSelectedBreadcrumb" Text="工位1 > 设备" FontSize="11.5" FontWeight="Bold"
+                                           Foreground="{StaticResource AccentBrush}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
-                        </Border>
 
-                        <StackPanel Grid.Column="2" x:Name="PnlAddIoButtons" Orientation="Horizontal" VerticalAlignment="Center">
-                            <Button Content="+ DI" Style="{StaticResource SoftAccentButton}" Height="27" Padding="10,0" Margin="0,0,6,0" Click="BtnAddDi_Click"/>
-                            <Button Content="+ DO" Style="{StaticResource SoftAccentButton}" Height="27" Padding="10,0" Margin="0,0,6,0" Click="BtnAddDo_Click"/>
-                            <Button Content="+ AI" Style="{StaticResource SoftAccentButton}" Height="27" Padding="10,0" Margin="0,0,6,0" Click="BtnAddAi_Click"/>
-                            <Button Content="+ AO" Style="{StaticResource SoftAccentButton}" Height="27" Padding="10,0" Click="BtnAddAo_Click"/>
-                        </StackPanel>
-                    </Grid>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="设备名称" FontSize="10.5" Foreground="#64748B" Margin="0,0,0,2"/>
+                                <TextBox x:Name="TxtActuatorName" Style="{StaticResource ModernTextBox}" Height="29" FontSize="12.5" TextChanged="TxtActuatorHeader_TextChanged"/>
+                            </StackPanel>
 
-                    <Grid Grid.Row="4">
-                        <Grid x:Name="PnlUnifiedIoTable" Visibility="Visible">
-                            <DataGrid x:Name="GridUnifiedIo" Style="{StaticResource ModernDataGrid}" RowHeight="34" ColumnHeaderHeight="32"
-                                      CellEditEnding="IoGrid_CellEditEnding">
-                                <DataGrid.Columns>
-                                    <DataGridTemplateColumn Header="方向" Width="58" IsReadOnly="True">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <Border Background="{Binding BadgeBg}" CornerRadius="4" Padding="7,2" HorizontalAlignment="Left">
-                                                    <TextBlock Text="{Binding DirectionText}" Foreground="{Binding BadgeFg}" FontWeight="Bold" FontSize="11.5"/>
-                                                </Border>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="符号名 (Symbol)" FontSize="10.5" Foreground="#64748B" Margin="0,0,0,2"/>
+                                <TextBox x:Name="TxtActuatorSymbol" Style="{StaticResource ModernTextBox}" Height="29" FontSize="12.5" FontFamily="Consolas" TextChanged="TxtActuatorHeader_TextChanged"/>
+                            </StackPanel>
 
-                                    <DataGridTextColumn Header="隔离映射块分区" Binding="{Binding IsolatedSectionPath}" Width="148" IsReadOnly="True">
-                                        <DataGridTextColumn.ElementStyle>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="FontFamily" Value="Consolas"/>
-                                                <Setter Property="Foreground" Value="#0369A1"/>
-                                                <Setter Property="FontWeight" Value="SemiBold"/>
-                                            </Style>
-                                        </DataGridTextColumn.ElementStyle>
-                                    </DataGridTextColumn>
+                            <StackPanel Grid.Column="6">
+                                <TextBlock Text="本块生成语言 (SCL / 梯形图)" FontSize="10.5" Foreground="#64748B" Margin="0,0,0,2"/>
+                                <Border Background="#F1F5F9" CornerRadius="6" Padding="2" Height="29">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="RadBlockLangInherit" GroupName="ActBlockLang" Style="{StaticResource SegmentedPillRadio}"
+                                                     Height="25" Padding="8,0" FontSize="11.5" IsChecked="True" Content="跟随" Checked="ActBlockLang_Checked"/>
+                                        <RadioButton x:Name="RadBlockLangScl" GroupName="ActBlockLang" Style="{StaticResource SegmentedPillRadio}"
+                                                     Height="25" Padding="8,0" FontSize="11.5" Content="SCL" Checked="ActBlockLang_Checked"/>
+                                        <RadioButton x:Name="RadBlockLangLad" GroupName="ActBlockLang" Style="{StaticResource SegmentedPillRadio}"
+                                                     Height="25" Padding="8,0" FontSize="11.5" Content="LAD 梯形图" Checked="ActBlockLang_Checked"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
 
-                                    <DataGridTextColumn Header="映射信号字段名" Binding="{Binding Point.FieldName, UpdateSourceTrigger=PropertyChanged}" Width="180">
-                                        <DataGridTextColumn.ElementStyle>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="FontFamily" Value="Consolas"/>
-                                                <Setter Property="FontWeight" Value="SemiBold"/>
-                                                <Setter Property="Foreground" Value="#0F172A"/>
-                                            </Style>
-                                        </DataGridTextColumn.ElementStyle>
-                                    </DataGridTextColumn>
-
-                                    <DataGridTextColumn Header="类型" Binding="{Binding Point.DataType, UpdateSourceTrigger=PropertyChanged}" Width="58">
-                                        <DataGridTextColumn.ElementStyle>
-                                            <Style TargetType="TextBlock">
-                                                <Setter Property="FontFamily" Value="Consolas"/>
-                                                <Setter Property="Foreground" Value="#475569"/>
-                                            </Style>
-                                        </DataGridTextColumn.ElementStyle>
-                                    </DataGridTextColumn>
-
-                                    <DataGridTextColumn Header="信号中文注释" Binding="{Binding Point.Comment, UpdateSourceTrigger=PropertyChanged}" MinWidth="200" Width="*"/>
-                                    <DataGridTextColumn Header="下限" Binding="{Binding Point.ScaleMin, UpdateSourceTrigger=PropertyChanged}" Width="54"/>
-                                    <DataGridTextColumn Header="上限" Binding="{Binding Point.ScaleMax, UpdateSourceTrigger=PropertyChanged}" Width="54"/>
-                                    <DataGridCheckBoxColumn Header="取反" Binding="{Binding Point.InvertSignal, UpdateSourceTrigger=PropertyChanged}" Width="46"/>
-
-                                    <DataGridTemplateColumn Header="操作" Width="52">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <Button Content="移除" Foreground="#EF4444" Background="Transparent" BorderThickness="0"
-                                                        FontSize="12" Cursor="Hand" Click="BtnRemoveUnifiedIoRow_Click"/>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                </DataGrid.Columns>
-                            </DataGrid>
-
-                            <Border x:Name="PnlEmptyIoHint" Visibility="Collapsed" IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center">
-                                <TextBlock Text="当前分区暂无信号，可点击右上角 + DI / + DO 添加" FontSize="12.5" Foreground="#94A3B8"/>
-                            </Border>
+                            <Button Grid.Column="8" Content="删除" Style="{StaticResource DangerGhostButton}" Height="29" Padding="10,0" FontSize="12"
+                                    VerticalAlignment="Bottom" Click="BtnDeleteActuator_Click"/>
                         </Grid>
 
-                        <Grid x:Name="PnlCommCards" Visibility="Collapsed">
+                        <!-- 第 2 行：分类级联筛选 + 清晰功能块模板选择（解决模块多不好找的问题） -->
+                        <Grid Grid.Row="2">
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="*"/>
-                                <ColumnDefinition Width="14"/>
+                                <ColumnDefinition Width="178"/>
+                                <ColumnDefinition Width="8"/>
                                 <ColumnDefinition Width="*"/>
                             </Grid.ColumnDefinitions>
 
-                            <Border Grid.Column="0" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,10">
-                                <StackPanel>
-                                    <CheckBox x:Name="ChkRs485" Content=" 绑定 RS485 Modbus RTU 轮询从站 (MODE:=4)" FontWeight="Bold" Foreground="#0F172A"
-                                              Checked="ChkComm_Changed" Unchecked="ChkComm_Changed" Margin="0,0,0,10"/>
-                                    <UniformGrid Columns="4" IsEnabled="{Binding ElementName=ChkRs485, Path=IsChecked}">
-                                        <StackPanel Margin="0,0,8,0">
-                                            <TextBlock Text="从站站号" Style="{StaticResource FieldLabel}"/>
-                                            <TextBox x:Name="Txt485Slave" Style="{StaticResource ModernTextBox}" Height="30" TextChanged="CommParam_TextChanged"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,8,0">
-                                            <TextBlock Text="模式(0读/1写)" Style="{StaticResource FieldLabel}"/>
-                                            <TextBox x:Name="Txt485Mode" Style="{StaticResource ModernTextBox}" Height="30" TextChanged="CommParam_TextChanged"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,8,0">
-                                            <TextBlock Text="寄存器地址" Style="{StaticResource FieldLabel}"/>
-                                            <TextBox x:Name="Txt485Addr" Style="{StaticResource ModernTextBox}" Height="30" TextChanged="CommParam_TextChanged"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <TextBlock Text="读写字长" Style="{StaticResource FieldLabel}"/>
-                                            <TextBox x:Name="Txt485Len" Style="{StaticResource ModernTextBox}" Height="30" TextChanged="CommParam_TextChanged"/>
-                                        </StackPanel>
-                                    </UniformGrid>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="模块分类筛选" FontSize="10.5" Foreground="#64748B" Margin="0,0,0,2"/>
+                                <ComboBox x:Name="CmbTemplateCategory" Style="{StaticResource ModernComboBox}" Height="29" FontSize="12"
+                                          DisplayMemberPath="DisplayTitle" SelectionChanged="CmbTemplateCategory_SelectionChanged"/>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="功能块模板 (按左侧分类精准过滤)" FontSize="10.5" Foreground="#64748B" Margin="0,0,0,2"/>
+                                <ComboBox x:Name="CmbProgramType" Style="{StaticResource ModernComboBox}" Height="29" FontSize="12"
+                                          DisplayMemberPath="DisplayTitle" SelectionChanged="CmbProgramType_SelectionChanged"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 第 3 行：信号筛选胶囊 + 增点 + 折叠块代码视图 -->
+                        <Grid Grid.Row="4">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Background="#F1F5F9" CornerRadius="6" Padding="2">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="FilterAll" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="8,0" FontSize="11.5" IsChecked="True" Content="全部 (0)" Checked="IoFilter_Checked"/>
+                                    <RadioButton x:Name="FilterDi" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="7,0" FontSize="11.5" Content="DI (0)" Checked="IoFilter_Checked"/>
+                                    <RadioButton x:Name="FilterDo" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="7,0" FontSize="11.5" Content="DO (0)" Checked="IoFilter_Checked"/>
+                                    <RadioButton x:Name="FilterAi" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="7,0" FontSize="11.5" Content="AI (0)" Checked="IoFilter_Checked"/>
+                                    <RadioButton x:Name="FilterAo" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="7,0" FontSize="11.5" Content="AO (0)" Checked="IoFilter_Checked"/>
+                                    <RadioButton x:Name="FilterComm" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="7,0" FontSize="11.5" Content="通讯" Checked="IoFilter_Checked"/>
                                 </StackPanel>
                             </Border>
 
-                            <Border Grid.Column="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,10">
-                                <StackPanel>
-                                    <CheckBox x:Name="ChkEthernet" Content=" 绑定以太网 Modbus TCP 客户端 (MB_CLIENT)" FontWeight="Bold" Foreground="#0F172A"
-                                              Checked="ChkComm_Changed" Unchecked="ChkComm_Changed" Margin="0,0,0,10"/>
-                                    <UniformGrid Columns="5" IsEnabled="{Binding ElementName=ChkEthernet, Path=IsChecked}">
-                                        <StackPanel Margin="0,0,6,0">
-                                            <TextBlock Text="远端IP" Style="{StaticResource FieldLabel}"/>
-                                            <TextBox x:Name="TxtEthIp" Style="{StaticResource ModernTextBox}" Height="30" TextChanged="CommParam_TextChanged"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,6,0">
-                                            <TextBlock Text="端口" Style="{StaticResource FieldLabel}"/>
-                                            <TextBox x:Name="TxtEthPort" Style="{StaticResource ModernTextBox}" Height="30" TextChanged="CommParam_TextChanged"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,6,0">
-                                            <TextBlock Text="寄存器" Style="{StaticResource FieldLabel}"/>
-                                            <TextBox x:Name="TxtEthAddr" Style="{StaticResource ModernTextBox}" Height="30" TextChanged="CommParam_TextChanged"/>
-                                        </StackPanel>
-                                        <StackPanel Margin="0,0,6,0">
-                                            <TextBlock Text="字长" Style="{StaticResource FieldLabel}"/>
-                                            <TextBox x:Name="TxtEthLen" Style="{StaticResource ModernTextBox}" Height="30" TextChanged="CommParam_TextChanged"/>
-                                        </StackPanel>
-                                        <StackPanel>
-                                            <TextBlock Text="连接ID" Style="{StaticResource FieldLabel}"/>
-                                            <TextBox x:Name="TxtEthConnId" Style="{StaticResource ModernTextBox}" Height="30" TextChanged="CommParam_TextChanged"/>
-                                        </StackPanel>
-                                    </UniformGrid>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel x:Name="PnlAddIoButtons" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button Content="+DI" Style="{StaticResource SoftAccentButton}" Height="25" Padding="7,0" FontSize="11.5" Margin="0,0,4,0" Click="BtnAddDi_Click"/>
+                                    <Button Content="+DO" Style="{StaticResource SoftAccentButton}" Height="25" Padding="7,0" FontSize="11.5" Margin="0,0,4,0" Click="BtnAddDo_Click"/>
+                                    <Button Content="+AI" Style="{StaticResource SoftAccentButton}" Height="25" Padding="7,0" FontSize="11.5" Margin="0,0,4,0" Click="BtnAddAi_Click"/>
+                                    <Button Content="+AO" Style="{StaticResource SoftAccentButton}" Height="25" Padding="7,0" FontSize="11.5" Margin="0,0,6,0" Click="BtnAddAo_Click"/>
                                 </StackPanel>
-                            </Border>
+                                <Button x:Name="BtnToggleBlockPreview" Content="收起块视图" Style="{StaticResource SecondaryButton}" Height="25" Padding="8,0" FontSize="11"
+                                        ToolTip="收起或展开右侧当前块的 SCL/LAD 实时预览面板" Click="BtnToggleBlockPreview_Click"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <!-- 第 4 行：极简紧凑隔离 IO 映射表（模拟量下限/上限列按需智能显隐） -->
+                        <Grid Grid.Row="6">
+                            <Grid x:Name="PnlUnifiedIoTable" Visibility="Visible">
+                                <DataGrid x:Name="GridUnifiedIo" Style="{StaticResource ModernDataGrid}" RowHeight="29" ColumnHeaderHeight="28" FontSize="12"
+                                          CellEditEnding="IoGrid_CellEditEnding">
+                                    <DataGrid.Columns>
+                                        <DataGridTemplateColumn Header="方向" Width="56" IsReadOnly="True">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Border Background="{Binding BadgeBg}" CornerRadius="4" Padding="6,1" HorizontalAlignment="Left">
+                                                        <TextBlock Text="{Binding DirectionText}" Foreground="{Binding BadgeFg}" FontWeight="Bold" FontSize="11"/>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+
+                                        <DataGridTextColumn Header="信号字段名" Binding="{Binding Point.FieldName, UpdateSourceTrigger=PropertyChanged}" Width="148">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                                    <Setter Property="Foreground" Value="#0F172A"/>
+                                                    <Setter Property="ToolTip" Value="{Binding FullAccessPath}"/>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
+
+                                        <DataGridTextColumn Header="类型" Binding="{Binding Point.DataType, UpdateSourceTrigger=PropertyChanged}" Width="50">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                    <Setter Property="Foreground" Value="#64748B"/>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
+
+                                        <DataGridTextColumn Header="中文注释" Binding="{Binding Point.Comment, UpdateSourceTrigger=PropertyChanged}" MinWidth="150" Width="*"/>
+                                        <DataGridTextColumn x:Name="ColScaleMin" Header="下限" Binding="{Binding Point.ScaleMin, UpdateSourceTrigger=PropertyChanged}" Width="50" Visibility="Collapsed"/>
+                                        <DataGridTextColumn x:Name="ColScaleMax" Header="上限" Binding="{Binding Point.ScaleMax, UpdateSourceTrigger=PropertyChanged}" Width="50" Visibility="Collapsed"/>
+                                        <DataGridCheckBoxColumn Header="取反" Binding="{Binding Point.InvertSignal, UpdateSourceTrigger=PropertyChanged}" Width="48"/>
+
+                                        <DataGridTemplateColumn Header="操作" Width="48">
+                                            <DataGridTemplateColumn.CellTemplate>
+                                                <DataTemplate>
+                                                    <Button Content="移除" Foreground="#EF4444" Background="Transparent" BorderThickness="0"
+                                                            FontSize="11.5" Cursor="Hand" Click="BtnRemoveUnifiedIoRow_Click"/>
+                                                </DataTemplate>
+                                            </DataGridTemplateColumn.CellTemplate>
+                                        </DataGridTemplateColumn>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+
+                                <Border x:Name="PnlEmptyIoHint" Visibility="Collapsed" IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center">
+                                    <TextBlock Text="当前分区暂无信号，可点击右上角 +DI / +DO 添加" FontSize="12" Foreground="#94A3B8"/>
+                                </Border>
+                            </Grid>
+
+                            <Grid x:Name="PnlCommCards" Visibility="Collapsed">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="10"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Border Grid.Column="0" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                    <StackPanel>
+                                        <CheckBox x:Name="ChkRs485" Content=" RS485 Modbus RTU 轮询 (MODE:=4)" FontWeight="Bold" FontSize="11.5" Foreground="#0F172A"
+                                                  Checked="ChkComm_Changed" Unchecked="ChkComm_Changed" Margin="0,0,0,8"/>
+                                        <UniformGrid Columns="4" IsEnabled="{Binding ElementName=ChkRs485, Path=IsChecked}">
+                                            <StackPanel Margin="0,0,5,0">
+                                                <TextBlock Text="站号" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBox x:Name="Txt485Slave" Style="{StaticResource ModernTextBox}" Height="27" FontSize="12" Padding="6,0" TextChanged="CommParam_TextChanged"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,5,0">
+                                                <TextBlock Text="模式" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBox x:Name="Txt485Mode" Style="{StaticResource ModernTextBox}" Height="27" FontSize="12" Padding="6,0" TextChanged="CommParam_TextChanged"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,5,0">
+                                                <TextBlock Text="地址" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBox x:Name="Txt485Addr" Style="{StaticResource ModernTextBox}" Height="27" FontSize="12" Padding="6,0" TextChanged="CommParam_TextChanged"/>
+                                            </StackPanel>
+                                            <StackPanel>
+                                                <TextBlock Text="字长" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBox x:Name="Txt485Len" Style="{StaticResource ModernTextBox}" Height="27" FontSize="12" Padding="6,0" TextChanged="CommParam_TextChanged"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Grid.Column="2" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                                    <StackPanel>
+                                        <CheckBox x:Name="ChkEthernet" Content=" 以太网 Modbus TCP (MB_CLIENT)" FontWeight="Bold" FontSize="11.5" Foreground="#0F172A"
+                                                  Checked="ChkComm_Changed" Unchecked="ChkComm_Changed" Margin="0,0,0,8"/>
+                                        <UniformGrid Columns="3" IsEnabled="{Binding ElementName=ChkEthernet, Path=IsChecked}">
+                                            <StackPanel Margin="0,0,5,4">
+                                                <TextBlock Text="远端IP" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBox x:Name="TxtEthIp" Style="{StaticResource ModernTextBox}" Height="26" FontSize="11.5" Padding="5,0" TextChanged="CommParam_TextChanged"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,5,4">
+                                                <TextBlock Text="端口" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBox x:Name="TxtEthPort" Style="{StaticResource ModernTextBox}" Height="26" FontSize="11.5" Padding="5,0" TextChanged="CommParam_TextChanged"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,0,4">
+                                                <TextBlock Text="连接ID" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBox x:Name="TxtEthConnId" Style="{StaticResource ModernTextBox}" Height="26" FontSize="11.5" Padding="5,0" TextChanged="CommParam_TextChanged"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,5,0">
+                                                <TextBlock Text="寄存器" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBox x:Name="TxtEthAddr" Style="{StaticResource ModernTextBox}" Height="26" FontSize="11.5" Padding="5,0" TextChanged="CommParam_TextChanged"/>
+                                            </StackPanel>
+                                            <StackPanel Margin="0,0,5,0">
+                                                <TextBlock Text="字长" FontSize="10.5" Foreground="#64748B"/>
+                                                <TextBox x:Name="TxtEthLen" Style="{StaticResource ModernTextBox}" Height="26" FontSize="11.5" Padding="5,0" TextChanged="CommParam_TextChanged"/>
+                                            </StackPanel>
+                                        </UniformGrid>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
                         </Grid>
                     </Grid>
+
+                    <!-- 左右可拖拽分割条 -->
+                    <GridSplitter x:Name="ActuatorVertSplitter" Grid.Column="1" Width="10" HorizontalAlignment="Center"
+                                  VerticalAlignment="Stretch" Background="Transparent" Cursor="SizeWE"/>
+
+                    <!-- 右栏：当前块级 LAD 梯形图 / SCL 纯代码实时预览台 -->
+                    <Border x:Name="PnlActuatorBlockPreview" Grid.Column="2" Background="#0F172A" CornerRadius="8" Padding="12,9" ClipToBounds="True">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="6"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+
+                            <Grid Grid.Row="0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock x:Name="LblActBlockTitle" Text="FB_MotorSimple" Foreground="#60A5FA" FontFamily="Consolas" FontWeight="Bold" FontSize="12.5" VerticalAlignment="Center"/>
+                                    <Border x:Name="BdgActEffectiveLang" Background="#1E3A8A" CornerRadius="4" Padding="6,1" Margin="8,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="LblActEffectiveLang" Text="生成: SCL" Foreground="#93C5FD" FontSize="10.5" FontWeight="SemiBold"/>
+                                    </Border>
+                                </StackPanel>
+
+                                <Border Grid.Column="1" Background="#E2E8F0" CornerRadius="5" Padding="2">
+                                    <StackPanel Orientation="Horizontal">
+                                        <RadioButton x:Name="TabActPreviewLad" GroupName="ActPreviewMode" Style="{StaticResource SegmentedPillRadio}"
+                                                     Height="23" Padding="8,0" FontSize="11" Content="LAD 梯形图" Checked="ActBlockPreviewTab_Checked"/>
+                                        <RadioButton x:Name="TabActPreviewScl" GroupName="ActPreviewMode" Style="{StaticResource SegmentedPillRadio}"
+                                                     Height="23" Padding="8,0" FontSize="11" IsChecked="True" Content="SCL 代码" Checked="ActBlockPreviewTab_Checked"/>
+                                        <RadioButton x:Name="TabActPreviewXml" GroupName="ActPreviewMode" Style="{StaticResource SegmentedPillRadio}"
+                                                     Height="23" Padding="7,0" FontSize="11" Content="XML" Checked="ActBlockPreviewTab_Checked"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+
+                            <TextBlock Grid.Row="1" x:Name="LblActTemplateMethods" Text="" Foreground="#94A3B8" FontSize="10.8"
+                                       Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
+
+                            <TextBox Grid.Row="3" x:Name="TxtActBlockPreview" IsReadOnly="True" Background="Transparent" Foreground="#E2E8F0"
+                                     BorderThickness="0" FontFamily="Consolas, Microsoft YaHei UI" FontSize="11.5"
+                                     VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                        </Grid>
+                    </Border>
                 </Grid>
 
                 <!-- 情况 B：选中第 2 层【工位模块节点】 -->
@@ -299,41 +389,57 @@
                     <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="12"/>
-                            <ColumnDefinition Width="200"/>
                             <ColumnDefinition Width="10"/>
-                            <ColumnDefinition Width="100"/>
-                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="165"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="88"/>
+                            <ColumnDefinition Width="8"/>
                             <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="8"/>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="8"/>
                             <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="6"/>
+                            <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
 
-                        <StackPanel Grid.Column="0" VerticalAlignment="Center" MaxWidth="200">
-                            <TextBlock Text="工位模块" FontSize="11" Foreground="#64748B"/>
-                            <TextBlock x:Name="LblStationBreadcrumb" Text="PLC_01 > 工位1" FontSize="12.8" FontWeight="Bold"
-                                       Foreground="{StaticResource AccentBrush}" Margin="0,2,0,0" TextTrimming="CharacterEllipsis"/>
+                        <StackPanel Grid.Column="0" VerticalAlignment="Center" MaxWidth="160">
+                            <TextBlock Text="工位模块" FontSize="10.5" Foreground="#64748B"/>
+                            <TextBlock x:Name="LblStationBreadcrumb" Text="PLC_01 > 工位1" FontSize="12.2" FontWeight="Bold"
+                                       Foreground="{StaticResource AccentBrush}" Margin="0,1,0,0" TextTrimming="CharacterEllipsis"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="工位名称" Style="{StaticResource FieldLabel}" Margin="0,0,0,2"/>
-                            <TextBox x:Name="TxtSubName" Style="{StaticResource ModernTextBox}" Height="31" TextChanged="TxtSubMeta_TextChanged"/>
+                            <TextBlock Text="工位名称" FontSize="10.5" Foreground="#64748B" Margin="0,0,0,2"/>
+                            <TextBox x:Name="TxtSubName" Style="{StaticResource ModernTextBox}" Height="29" FontSize="12.5" TextChanged="TxtSubMeta_TextChanged"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="4">
-                            <TextBlock Text="前缀 (St01)" Style="{StaticResource FieldLabel}" Margin="0,0,0,2"/>
-                            <TextBox x:Name="TxtSubPrefix" Style="{StaticResource ModernTextBox}" Height="31" FontFamily="Consolas" TextChanged="TxtSubMeta_TextChanged"/>
+                            <TextBlock Text="前缀 (St01)" FontSize="10.5" Foreground="#64748B" Margin="0,0,0,2"/>
+                            <TextBox x:Name="TxtSubPrefix" Style="{StaticResource ModernTextBox}" Height="29" FontSize="12.5" FontFamily="Consolas" TextChanged="TxtSubMeta_TextChanged"/>
                         </StackPanel>
 
                         <StackPanel Grid.Column="6">
-                            <TextBlock Text="工位职责描述" Style="{StaticResource FieldLabel}" Margin="0,0,0,2"/>
-                            <TextBox x:Name="TxtSubDesc" Style="{StaticResource ModernTextBox}" Height="31" TextChanged="TxtSubMeta_TextChanged"/>
+                            <TextBlock Text="工位职责描述" FontSize="10.5" Foreground="#64748B" Margin="0,0,0,2"/>
+                            <TextBox x:Name="TxtSubDesc" Style="{StaticResource ModernTextBox}" Height="29" FontSize="12.5" TextChanged="TxtSubMeta_TextChanged"/>
                         </StackPanel>
 
-                        <Button Grid.Column="8" Content="+ 新增设备" Style="{StaticResource PrimaryButton}" Height="31" VerticalAlignment="Bottom" Click="BtnAddActuator_Click"/>
-                        <Button Grid.Column="10" Content="删除工位" Style="{StaticResource DangerGhostButton}" Height="31" VerticalAlignment="Bottom" Click="BtnDeleteSubDevice_Click"/>
+                        <StackPanel Grid.Column="8">
+                            <TextBlock Text="工位驱动块语言" FontSize="10.5" Foreground="#64748B" Margin="0,0,0,2"/>
+                            <Border Background="#F1F5F9" CornerRadius="6" Padding="2" Height="29">
+                                <StackPanel Orientation="Horizontal">
+                                    <RadioButton x:Name="RadStationLangInherit" GroupName="StationBlockLang" Style="{StaticResource SegmentedPillRadio}"
+                                                 Height="25" Padding="8,0" FontSize="11.5" IsChecked="True" Content="跟随" Checked="StationBlockLang_Checked"/>
+                                    <RadioButton x:Name="RadStationLangScl" GroupName="StationBlockLang" Style="{StaticResource SegmentedPillRadio}"
+                                                 Height="25" Padding="8,0" FontSize="11.5" Content="SCL" Checked="StationBlockLang_Checked"/>
+                                    <RadioButton x:Name="RadStationLangLad" GroupName="StationBlockLang" Style="{StaticResource SegmentedPillRadio}"
+                                                 Height="25" Padding="8,0" FontSize="11.5" Content="LAD" Checked="StationBlockLang_Checked"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+
+                        <Button Grid.Column="10" Content="+ 新增设备" Style="{StaticResource PrimaryButton}" Height="29" Padding="11,0" FontSize="12" VerticalAlignment="Bottom" Click="BtnAddActuator_Click"/>
+                        <Button Grid.Column="12" Content="删除工位" Style="{StaticResource DangerGhostButton}" Height="29" Padding="10,0" FontSize="12" VerticalAlignment="Bottom" Click="BtnDeleteSubDevice_Click"/>
                     </Grid>
 
                     <Border Grid.Row="1" Background="#F0FDF4" BorderBrush="#BBF7D0" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,8,0,0">

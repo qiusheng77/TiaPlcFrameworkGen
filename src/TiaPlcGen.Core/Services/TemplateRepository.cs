@@ -43,8 +43,12 @@ namespace TiaPlcGen.Core.Services
         {
             "电机与运动控制",
             "气动执行器",
-            "工业通讯协议",
-            "传感器与模拟量"
+            "阀门与过程控制",
+            "传感器与模拟量",
+            "安全与声光信号",
+            "视觉扫码与外设",
+            "通用算法与统计 (LGF)",
+            "工业通讯协议"
         };
 
         /// <summary>用户手动调整的模板所属分层映射（模板ID -> 分层名称）</summary>
@@ -60,8 +64,12 @@ namespace TiaPlcGen.Core.Services
         {
             "电机与运动控制",
             "气动执行器",
-            "工业通讯协议",
-            "传感器与模拟量"
+            "阀门与过程控制",
+            "传感器与模拟量",
+            "安全与声光信号",
+            "视觉扫码与外设",
+            "通用算法与统计 (LGF)",
+            "工业通讯协议"
         };
 
         public string RootTemplatesDir { get; }
@@ -98,11 +106,20 @@ namespace TiaPlcGen.Core.Services
             if (_categoryStore.Categories == null) _categoryStore.Categories = new List<string>();
             if (_categoryStore.CategoryOverrides == null) _categoryStore.CategoryOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
+            // 严格去重并清理空白分类，防止手工修改或多次合并产生重复条目
+            var dedup = new List<string>();
+            foreach (var c in _categoryStore.Categories)
+            {
+                string clean = (c ?? string.Empty).Trim();
+                if (!string.IsNullOrEmpty(clean) && !dedup.Contains(clean, StringComparer.OrdinalIgnoreCase))
+                    dedup.Add(clean);
+            }
             foreach (var def in DefaultCategories)
             {
-                if (!_categoryStore.Categories.Contains(def, StringComparer.OrdinalIgnoreCase))
-                    _categoryStore.Categories.Add(def);
+                if (!dedup.Contains(def, StringComparer.OrdinalIgnoreCase))
+                    dedup.Add(def);
             }
+            _categoryStore.Categories = dedup;
         }
 
         private void SaveCategoryStore()

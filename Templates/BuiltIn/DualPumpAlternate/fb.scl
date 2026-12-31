@@ -1,0 +1,74 @@
+FUNCTION_BLOCK "FB_DualPumpAlt"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_pump1Fault : Bool;
+      i_pump2Fault : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_pump1Out : Bool;
+      o_pump2Out : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statLeadIsPump2 : Bool := FALSE;
+      statPrevReq : Bool := FALSE;
+      statManualHold : Bool := FALSE;
+      tempReq : Bool;
+   END_VAR
+BEGIN
+   IF #i_reset AND NOT (#i_pump1Fault AND #i_pump2Fault) THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_pump1Fault AND #i_pump2Fault THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+   END_IF;
+
+   IF NOT #i_interlockOk OR #iq_ctrl.error THEN
+      #tempReq := FALSE;
+      #statManualHold := FALSE;
+   ELSIF #i_autoMode THEN
+      #tempReq := #iq_ctrl.cmdAutoRun;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualStop THEN
+         #statManualHold := FALSE;
+         #iq_ctrl.cmdManualStop := FALSE;
+      ELSIF #iq_ctrl.cmdManualStart THEN
+         #statManualHold := TRUE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      END_IF;
+      #tempReq := #statManualHold;
+   ELSE
+      #tempReq := FALSE;
+   END_IF;
+
+   // 每次停机下降沿自动切换下一次启动的主泵，实现磨损均衡
+   IF #statPrevReq AND NOT #tempReq THEN
+      #statLeadIsPump2 := NOT #statLeadIsPump2;
+   END_IF;
+   #statPrevReq := #tempReq;
+
+   IF NOT #tempReq THEN
+      #o_pump1Out := FALSE;
+      #o_pump2Out := FALSE;
+   ELSIF NOT #statLeadIsPump2 THEN
+      #o_pump1Out := NOT #i_pump1Fault;
+      #o_pump2Out := #i_pump1Fault AND NOT #i_pump2Fault;
+   ELSE
+      #o_pump2Out := NOT #i_pump2Fault;
+      #o_pump1Out := #i_pump2Fault AND NOT #i_pump1Fault;
+   END_IF;
+
+   #iq_ctrl.isReady := #i_interlockOk AND NOT (#i_pump1Fault AND #i_pump2Fault);
+   #iq_ctrl.isRunning := #o_pump1Out OR #o_pump2Out;
+   #iq_ctrl.speedSelect := SEL(G := #o_pump2Out, IN0 := BYTE#1, IN1 := BYTE#2);
+END_FUNCTION_BLOCK

@@ -26,8 +26,15 @@ namespace TiaPlcGen.Desktop.State
     public class ProgramTypeOptionVm
     {
         public string Id { get; set; } = string.Empty;
+        public string Category { get; set; } = string.Empty;
         public string DisplayTitle { get; set; } = "未绑定 (仅生成隔离映射信号)";
         public ActuatorTemplate Template { get; set; }
+    }
+
+    public class CategoryFilterOptionVm
+    {
+        public string Key { get; set; } = "__ALL__";
+        public string DisplayTitle { get; set; } = "全部分类";
     }
 
     public class TemplateCategoryItemVm

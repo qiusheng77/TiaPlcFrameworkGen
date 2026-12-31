@@ -1,0 +1,50 @@
+FUNCTION_BLOCK "FB_SafetyZone"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_reset : Bool;
+      i_doorClosed : Bool;
+      i_lightCurtain : Bool;
+      i_safetyRelayFbk : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_doorLock : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeDeviceAuxCtrl";
+   END_VAR
+   VAR 
+      statZoneHealthy : Bool := FALSE;
+      statPrevReset : Bool := FALSE;
+      tempCircuitOk : Bool;
+      tempResetEdge : Bool;
+   END_VAR
+BEGIN
+   #tempCircuitOk := (#i_doorClosed OR #iq_ctrl.cmdBypass) AND #i_lightCurtain AND #i_safetyRelayFbk;
+   #tempResetEdge := (#i_reset OR #iq_ctrl.cmdTrigger) AND NOT #statPrevReset;
+   #statPrevReset := (#i_reset OR #iq_ctrl.cmdTrigger);
+
+   IF NOT #tempCircuitOk THEN
+      #statZoneHealthy := FALSE;
+      #iq_ctrl.error := TRUE;
+      IF NOT #i_safetyRelayFbk THEN
+         #iq_ctrl.errorCode := 1;
+      ELSIF NOT #i_lightCurtain THEN
+         #iq_ctrl.errorCode := 2;
+      ELSE
+         #iq_ctrl.errorCode := 3;
+      END_IF;
+   ELSIF #tempResetEdge THEN
+      #statZoneHealthy := TRUE;
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+      #iq_ctrl.cmdTrigger := FALSE;
+   END_IF;
+
+   // 自动运行时自动闭锁电磁门锁
+   #o_doorLock := #i_autoMode AND #statZoneHealthy;
+   #iq_ctrl.isReady := #statZoneHealthy;
+   #iq_ctrl.isActive := #statZoneHealthy;
+   #iq_ctrl.resultFail := NOT #statZoneHealthy;
+END_FUNCTION_BLOCK

@@ -92,7 +92,7 @@ namespace TiaPlcGen.Desktop.Rendering
                             isActSelected ? UiBrushes.Accent : UiBrushes.LineNormal,
                             isActSelected ? 2.2 : 1.5);
 
-                        var actCard = BuildActuatorCard(st, act, templates, actW, actH, isActSelected, onSelectActuator);
+                        var actCard = BuildActuatorCard(plc, st, act, templates, actW, actH, isActSelected, onSelectActuator);
                         Canvas.SetLeft(actCard, ax);
                         Canvas.SetTop(actCard, topY3);
                         canvas.Children.Add(actCard);
@@ -258,6 +258,7 @@ namespace TiaPlcGen.Desktop.Rendering
             DockPanel.SetDock(addBtn, Dock.Right);
 
             int hmiNum = TiaFolderLayout.HmiDbNumber(plc, st);
+            string stLangTag = TiaFolderLayout.ResolveStationDevicesUseLad(plc, st) ? "LAD" : "SCL";
             var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 0) };
             sp.Children.Add(new TextBlock
             {
@@ -269,10 +270,10 @@ namespace TiaPlcGen.Desktop.Rendering
             });
             sp.Children.Add(new TextBlock
             {
-                Text = $"{TiaFolderLayout.IoDbName(st)} · DB{hmiNum} · {st.Actuators.Count}设备",
+                Text = $"{TiaFolderLayout.IoDbName(st)} · DB{hmiNum} · {st.Actuators.Count}台 · {stLangTag}",
                 Foreground = UiBrushes.GreenText,
                 FontFamily = UiBrushes.MonoFont,
-                FontSize = 10.4,
+                FontSize = 10.2,
                 Margin = new Thickness(0, 2, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
@@ -285,6 +286,7 @@ namespace TiaPlcGen.Desktop.Rendering
         }
 
         private static FrameworkElement BuildActuatorCard(
+            PlcProjectConfig plc,
             SubDeviceConfig st,
             ActuatorConfig act,
             IDictionary<string, ActuatorTemplate> dict,
@@ -304,10 +306,14 @@ namespace TiaPlcGen.Desktop.Rendering
                 shortType = tpl.FbName.Replace("FB_", "");
                 if (tpl.Category.Contains("电机")) dotBrush = UiBrushes.PurpleDot;
                 else if (tpl.Category.Contains("气")) dotBrush = UiBrushes.GreenSuccess;
+                else if (tpl.Category.Contains("阀") || tpl.Category.Contains("过程")) dotBrush = UiBrushes.BlueDot;
+                else if (tpl.Category.Contains("安全")) dotBrush = UiBrushes.RedDot;
                 else dotBrush = UiBrushes.AmberDot;
             }
 
             int ptCount = act.DiPoints.Count + act.DoPoints.Count + act.AiPoints.Count + act.AoPoints.Count;
+            bool isLad = TiaFolderLayout.ResolveActuatorEffectiveLanguage(plc, act) == BlockLanguageMode.Lad;
+            string langBadge = isLad ? "LAD" : "SCL";
 
             var bd = new Border
             {
@@ -323,8 +329,27 @@ namespace TiaPlcGen.Desktop.Rendering
             Panel.SetZIndex(bd, 5);
 
             var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
-            var titleRow = new StackPanel { Orientation = Orientation.Horizontal };
-            titleRow.Children.Add(new Ellipse
+            var titleRow = new DockPanel();
+            var langPill = new Border
+            {
+                Background = isLad ? UiBrushes.AmberSoft : UiBrushes.SurfaceMuted,
+                CornerRadius = new CornerRadius(3),
+                Padding = new Thickness(4, 0, 4, 0),
+                VerticalAlignment = VerticalAlignment.Center,
+                Child = new TextBlock
+                {
+                    Text = langBadge,
+                    FontSize = 9.2,
+                    FontWeight = FontWeights.Bold,
+                    FontFamily = UiBrushes.MonoFont,
+                    Foreground = isLad ? UiBrushes.AmberText : UiBrushes.TextMuted
+                }
+            };
+            DockPanel.SetDock(langPill, Dock.Right);
+            titleRow.Children.Add(langPill);
+
+            var leftTitle = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+            leftTitle.Children.Add(new Ellipse
             {
                 Width = 7,
                 Height = 7,
@@ -332,21 +357,22 @@ namespace TiaPlcGen.Desktop.Rendering
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, 0, 5, 0)
             });
-            titleRow.Children.Add(new TextBlock
+            leftTitle.Children.Add(new TextBlock
             {
                 Text = act.Name,
                 FontWeight = FontWeights.SemiBold,
-                FontSize = 11.8,
+                FontSize = 11.6,
                 Foreground = UiBrushes.TextDark,
-                MaxWidth = w - 28,
+                MaxWidth = w - 58,
                 TextTrimming = TextTrimming.CharacterEllipsis
             });
+            titleRow.Children.Add(leftTitle);
 
             sp.Children.Add(titleRow);
             sp.Children.Add(new TextBlock
             {
                 Text = $"{shortType} · {ptCount}信号",
-                FontSize = 10.4,
+                FontSize = 10.2,
                 Foreground = isSelected ? UiBrushes.Accent : UiBrushes.TextMuted,
                 Margin = new Thickness(12, 2, 0, 0),
                 TextTrimming = TextTrimming.CharacterEllipsis

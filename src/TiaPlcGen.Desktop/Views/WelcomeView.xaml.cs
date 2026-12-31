@@ -24,7 +24,15 @@ namespace TiaPlcGen.Desktop.Views
         {
             _ws = workspace;
             _ws.SettingsChanged += RefreshRecentList;
+            _ws.TemplatesChanged += RefreshTemplateCountLabel;
             RefreshRecentList();
+            RefreshTemplateCountLabel();
+        }
+
+        private void RefreshTemplateCountLabel()
+        {
+            if (_ws == null || LblWelcomeTplCount == null) return;
+            LblWelcomeTplCount.Text = $"浏览分层模板库 ({_ws.TemplateRepo.GetAllTemplates().Count}套)";
         }
 
         public void RefreshRecentList()

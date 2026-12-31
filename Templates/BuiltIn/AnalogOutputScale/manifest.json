@@ -1,0 +1,25 @@
+{
+  "Id": "AnalogOutputScale",
+  "Name": "模拟量输出反标定 · 限幅保护 (FB_AnalogOutput)",
+  "Category": "传感器与模拟量",
+  "Description": "将工程量给定值（如压力/电压/流量）反向标定为 S7-1200 标准 0..27648 AO 通道值，带安全限幅、急停归零与手动仿真给定。",
+  "SupportedMethods": [ "工程量反标定至0..27648", "超量程自动钳位限幅", "急停强制输出0", "手动仿真直出" ],
+  "FbName": "FB_AnalogOutput",
+  "UdtName": "typeAnalogCtrl",
+  "NonOptimizedByteSize": 16,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [],
+  "AiSlots": [],
+  "AoSlots": [
+    { "Role": "rawOutput", "DisplayName": "模拟量通道输出值", "Suffix": "RawAo", "DataType": "Int" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_scaleMin", "Section": "Input", "DataType": "Real", "BindKind": "IoScaleLimit", "SourceKey": "rawOutput:Min" },
+    { "PinName": "i_scaleMax", "Section": "Input", "DataType": "Real", "BindKind": "IoScaleLimit", "SourceKey": "rawOutput:Max" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeAnalogCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_rawValue", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "rawOutput" }
+  ]
+}

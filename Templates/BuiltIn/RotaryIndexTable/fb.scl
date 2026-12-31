@@ -1,0 +1,68 @@
+FUNCTION_BLOCK "FB_RotaryTable"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_inPosition : Bool;
+      i_safePermissive : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_drive : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statIndexing : Bool := FALSE;
+      statLeftPos : Bool := FALSE;
+      statPrevTrigger : Bool := FALSE;
+      instTimeout {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempTrigger : Bool;
+      tempEdgeTrig : Bool;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   #tempTrigger := (#i_autoMode AND #iq_ctrl.cmdAutoRun) OR (#i_manualMode AND #iq_ctrl.cmdManualStart);
+   #tempEdgeTrig := #tempTrigger AND NOT #statPrevTrigger;
+   #statPrevTrigger := #tempTrigger;
+
+   IF NOT #i_interlockOk OR NOT #i_safePermissive OR #iq_ctrl.error THEN
+      #statIndexing := FALSE;
+      #statLeftPos := FALSE;
+   ELSE
+      IF #tempEdgeTrig AND NOT #statIndexing THEN
+         #statIndexing := TRUE;
+         #statLeftPos := FALSE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      END_IF;
+
+      IF #statIndexing THEN
+         IF NOT #i_inPosition THEN
+            #statLeftPos := TRUE;
+         ELSIF #statLeftPos AND #i_inPosition THEN
+            #statIndexing := FALSE;
+         END_IF;
+      END_IF;
+   END_IF;
+
+   #o_drive := (#statIndexing OR (#i_manualMode AND #iq_ctrl.cmdManualJogFwd)) AND #i_interlockOk AND #i_safePermissive AND NOT #iq_ctrl.error;
+
+   #instTimeout(IN := #statIndexing, PT := T#4S);
+   IF #instTimeout.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 3;
+      #statIndexing := FALSE;
+      #o_drive := FALSE;
+   END_IF;
+
+   #iq_ctrl.isReady := #i_interlockOk AND #i_safePermissive AND #i_inPosition AND NOT #iq_ctrl.error;
+   #iq_ctrl.isRunning := #o_drive;
+   #iq_ctrl.atFwdLimit := #i_inPosition;
+END_FUNCTION_BLOCK

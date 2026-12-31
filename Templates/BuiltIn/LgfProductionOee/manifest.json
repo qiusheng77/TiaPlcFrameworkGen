@@ -1,0 +1,24 @@
+{
+  "Id": "LgfProductionOee",
+  "Name": "LGF 产能节拍与良率统计 (FB_LgfProductionOee)",
+  "Category": "通用算法与统计 (LGF)",
+  "Description": "面向工厂 MES / 看板的标准统计模块：自动统计总产量、良品数、不良品数、良率百分比（千分比整数）与单件节拍时间，支持换班一键清零。",
+  "SupportedMethods": [ "OK/NG双通道边沿计数", "实时良率百分比计算", "单件节拍CT自动计时", "班次一键清零复位" ],
+  "FbName": "FB_LgfProductionOee",
+  "UdtName": "typeDeviceAuxCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 6, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "okPulse", "DisplayName": "良品完工信号", "Suffix": "OkPulse", "DataType": "Bool" },
+    { "Role": "ngPulse", "DisplayName": "不良品剔除信号", "Suffix": "NgPulse", "DataType": "Bool" }
+  ],
+  "DoSlots": [],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_okPulse", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "okPulse" },
+    { "PinName": "i_ngPulse", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "ngPulse" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeDeviceAuxCtrl", "BindKind": "HmiStruct", "SourceKey": "" }
+  ]
+}

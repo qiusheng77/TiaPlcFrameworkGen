@@ -253,12 +253,12 @@
                                           ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
                                           ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                           Margin="10,0,30,0" VerticalAlignment="Center" HorizontalAlignment="Left"/>
-                        <Popup Name="Popup" Placement="Bottom" IsOpen="{TemplateBinding IsDropDownOpen}"
+                        <Popup Name="Popup" Placement="Bottom" VerticalOffset="2" IsOpen="{TemplateBinding IsDropDownOpen}"
                                AllowsTransparency="False" Focusable="False" PopupAnimation="None">
-                            <Grid Name="DropDown" SnapsToDevicePixels="True"
+                            <Grid Name="DropDown" SnapsToDevicePixels="True" Background="White"
                                   MinWidth="{TemplateBinding ActualWidth}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
                                 <Border x:Name="DropDownBorder" Background="White" BorderThickness="1"
-                                        BorderBrush="{StaticResource BorderBrushLight}" CornerRadius="6" Margin="0,4,0,0" Padding="4">
+                                        BorderBrush="#CBD5E1" CornerRadius="0" Margin="0" Padding="3">
                                     <ScrollViewer Margin="0" SnapsToDevicePixels="True">
                                         <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Contained"/>
                                     </ScrollViewer>

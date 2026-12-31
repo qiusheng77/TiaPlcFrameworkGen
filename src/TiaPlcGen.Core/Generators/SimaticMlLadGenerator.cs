@@ -22,9 +22,10 @@ namespace TiaPlcGen.Core.Generators
             var files = new List<GeneratedCodeFile>();
             var profile = SimaticMlVersionProfile.ForVersion(project.TargetTiaVersion);
 
-            // 1. 生成各工位模块的原生 LAD 梯形图版设备驱动块 FB_StXX_Devices.xml（落入 03_工位模块/{Prefix}_{Name}）
+            // 1. 按工位独立语言设置（或方案模式）生成原生 LAD 梯形图版设备驱动块 FB_StXX_Devices.xml
             foreach (var sub in project.SubDevices)
             {
+                if (!TiaFolderLayout.ResolveStationDevicesUseLad(project, sub)) continue;
                 string prefix = TiaFolderLayout.Prefix(sub);
                 files.Add(TiaFolderLayout.Make(
                     category: "工位模块·设备驱动(LAD)",
@@ -35,33 +36,34 @@ namespace TiaPlcGen.Core.Generators
                     content: BuildSubDeviceLadFbXml(sub, templates, profile)));
             }
 
-            // 2. 生成原生 LAD 梯形图版主组织块 OB1_Main.xml（落入 00_系统组织与模式）
-            files.Add(TiaFolderLayout.Make(
-                category: "系统·主循环 OB1(LAD)",
-                fileName: "OB1_Main.xml",
-                group: TiaFolderLayout.BlkSystem,
-                isType: false,
-                isXml: true,
-                content: BuildOb1MainLadXml(project, profile)));
-
-            // 3. 在 AllLad 全梯形图模式下，仅按需输出本 PLC 实际用到的、带 fb_lad.xml 的标准库块（落入 01_标准功能块库）
-            if (project.GenerationMode == CodeGenMode.AllLad)
+            // 2. 按方案模式生成原生 LAD 梯形图版主组织块 OB1_Main.xml
+            if (TiaFolderLayout.ResolveOb1UseLad(project))
             {
-                var used = TiaFolderLayout.GetUsedTemplates(project, templates);
-                var emittedLadFbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var tpl in used)
+                files.Add(TiaFolderLayout.Make(
+                    category: "系统·主循环 OB1(LAD)",
+                    fileName: "OB1_Main.xml",
+                    group: TiaFolderLayout.BlkSystem,
+                    isType: false,
+                    isXml: true,
+                    content: BuildOb1MainLadXml(project, profile)));
+            }
+
+            // 3. 按单块独立语言设置（或 AllLad 全局模式）输出原生 LAD 梯形图标准功能块（自带 fb_lad.xml 或自动合规合成）
+            var used = TiaFolderLayout.GetUsedTemplates(project, templates);
+            var emittedLadFbs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var tpl in used)
+            {
+                if (!TiaFolderLayout.ResolveTemplateUseLad(project, tpl)) continue;
+                if (!string.IsNullOrWhiteSpace(tpl.FbName) && emittedLadFbs.Add(tpl.FbName))
                 {
-                    if (!string.IsNullOrWhiteSpace(tpl.FbLadXmlContent) && emittedLadFbs.Add(tpl.FbName))
-                    {
-                        string adapted = SimaticMlDowngrader.ConvertXmlContentToVersion(tpl.FbLadXmlContent, project.TargetTiaVersion, out _);
-                        files.Add(TiaFolderLayout.Make(
-                            category: "标准功能块库(LAD)",
-                            fileName: $"{tpl.FbName}.xml",
-                            group: TiaFolderLayout.BlkStdLib,
-                            isType: false,
-                            isXml: true,
-                            content: adapted));
-                    }
+                    string ladXml = SimaticMlBlockLadSynthesizer.GetOrSynthesizeBlockLadXml(tpl, project.TargetTiaVersion);
+                    files.Add(TiaFolderLayout.Make(
+                        category: "标准功能块库(LAD)",
+                        fileName: $"{tpl.FbName}.xml",
+                        group: TiaFolderLayout.BlkStdLib,
+                        isType: false,
+                        isXml: true,
+                        content: ladXml));
                 }
             }
 

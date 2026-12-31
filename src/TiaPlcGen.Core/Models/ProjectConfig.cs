@@ -28,6 +28,20 @@ namespace TiaPlcGen.Core.Models
         AllLad
     }
 
+    /// <summary>
+    /// 单个功能块 / 工位块的独立语言模式（支持在任意方案下单独把某个块切换为 SCL 或 LAD 梯形图）
+    /// </summary>
+    [JsonConverter(typeof(StringEnumConverter))]
+    public enum BlockLanguageMode
+    {
+        /// <summary>跟随 PLC 方案全局语言模式</summary>
+        Inherit,
+        /// <summary>独立指定为标准 SCL 代码 (.scl)</summary>
+        Scl,
+        /// <summary>独立指定为原生 LAD 梯形图 (.xml)</summary>
+        Lad
+    }
+
     [JsonConverter(typeof(StringEnumConverter))]
     public enum IoDirection
     {
@@ -298,6 +312,8 @@ namespace TiaPlcGen.Core.Models
         public string Description { get; set; } = "独立功能工位模块";
         public string CodePrefix { get; set; } = "St01";
         public bool GenerateSequenceBlock { get; set; } = true;
+        /// <summary>本工位设备驱动块 FB_StXX_Devices 的独立语言设置（可单独切为 SCL 或 LAD）</summary>
+        public BlockLanguageMode StationBlockLanguage { get; set; } = BlockLanguageMode.Inherit;
         public List<ActuatorConfig> Actuators { get; set; } = new List<ActuatorConfig>();
 
         /// <summary>本模块专属独立隔离的 IO 映射数据块名称，如 DB_IO_St01</summary>
@@ -315,6 +331,8 @@ namespace TiaPlcGen.Core.Models
         public string Name { get; set; } = "设备1";
         public string SymbolName { get; set; } = "Dev_01";
         public string TemplateId { get; set; } = string.Empty;
+        /// <summary>本设备所使用功能块的独立语言选择（跟随方案 / 纯 SCL 代码 / LAD 梯形图）</summary>
+        public BlockLanguageMode BlockLanguage { get; set; } = BlockLanguageMode.Inherit;
 
         public List<IoPointConfig> DiPoints { get; set; } = new List<IoPointConfig>();
         public List<IoPointConfig> DoPoints { get; set; } = new List<IoPointConfig>();

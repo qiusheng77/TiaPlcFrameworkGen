@@ -58,6 +58,7 @@
     <Compile Include="Generators\Scl\SclCentralCtrlGenerator.cs" />
     <Compile Include="Generators\Scl\SclCommunicationGenerator.cs" />
     <Compile Include="Generators\SclFrameworkGenerator.cs" />
+    <Compile Include="Generators\SimaticMlBlockLadSynthesizer.cs" />
     <Compile Include="Generators\SimaticMlLadGenerator.cs" />
     <Compile Include="Generators\SimaticMlDowngrader.cs" />
     <Compile Include="Generators\ExportPackageService.cs" />

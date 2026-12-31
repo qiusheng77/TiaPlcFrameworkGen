@@ -1,0 +1,31 @@
+{
+  "Id": "RotaryIndexTable",
+  "Name": "凸轮分割器 · 分度转盘控制 (FB_RotaryTable)",
+  "Category": "电机与运动控制",
+  "Description": "非标自动化圆盘组装机高频复用块：支持分度到位感应、分度超时监控、手自动单步转位与工位防碰撞安全互锁。",
+  "SupportedMethods": [ "自动单步分度", "手动点动转盘", "分度信号边沿锁停", "转位超时报警", "工位避让安全互锁" ],
+  "FbName": "FB_RotaryTable",
+  "UdtName": "typeMotorCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "inPosition", "DisplayName": "分度到位感应器", "Suffix": "InPos", "DataType": "Bool" },
+    { "Role": "safePermissive", "DisplayName": "全工位气缸避让就绪", "Suffix": "SafeOk", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "driveOut", "DisplayName": "分割器驱动输出", "Suffix": "Drive", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_inPosition", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "inPosition" },
+    { "PinName": "i_safePermissive", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "safePermissive" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotorCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_drive", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "driveOut" }
+  ]
+}

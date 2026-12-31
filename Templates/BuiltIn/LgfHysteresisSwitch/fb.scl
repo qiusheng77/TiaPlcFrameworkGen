@@ -1,0 +1,39 @@
+FUNCTION_BLOCK "FB_LgfHysteresis"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_rawValue : Int;
+      i_scaleMin : Real := 0.0;
+      i_scaleMax : Real := 100.0;
+      i_lowThreshold : Real := 30.0;
+      i_highThreshold : Real := 70.0;
+   END_VAR
+   VAR_OUTPUT 
+      o_switchOut : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeAnalogCtrl";
+   END_VAR
+   VAR 
+      statOut : Bool := FALSE;
+   END_VAR
+BEGIN
+   IF #iq_ctrl.cmdSimEnable THEN
+      #iq_ctrl.scaledValue := #iq_ctrl.simValue;
+   ELSE
+      #iq_ctrl.scaledValue := #i_scaleMin + (INT_TO_REAL(#i_rawValue) / 27648.0) * (#i_scaleMax - #i_scaleMin);
+   END_IF;
+
+   IF NOT #i_interlockOk THEN
+      #statOut := FALSE;
+   ELSIF #iq_ctrl.scaledValue <= #i_lowThreshold THEN
+      #statOut := TRUE;
+   ELSIF #iq_ctrl.scaledValue >= #i_highThreshold THEN
+      #statOut := FALSE;
+   END_IF;
+
+   #o_switchOut := #statOut;
+   #iq_ctrl.warnHigh := (#iq_ctrl.scaledValue >= #iq_ctrl.highAlarmLimit) AND NOT #iq_ctrl.cmdBypassAlarm;
+   #iq_ctrl.normalOk := #i_interlockOk AND NOT #iq_ctrl.error;
+END_FUNCTION_BLOCK

@@ -1,0 +1,25 @@
+{
+  "Id": "LgfRampGenerator",
+  "Name": "LGF 线性斜坡限速发生器 (FB_LgfRamp)",
+  "Category": "通用算法与统计 (LGF)",
+  "Description": "拆解自西门子官方 LGF 斜坡算法：将阶跃给定信号平滑限制在设定的上升/下降斜率内输出，保护变频器、液压比例阀与精密传动机构。",
+  "SupportedMethods": [ "独立上升/下降斜率限制", "100ms 定时平滑插补", "急停快速归零", "斜坡输出反标定AO" ],
+  "FbName": "FB_LgfRamp",
+  "UdtName": "typeAnalogCtrl",
+  "NonOptimizedByteSize": 16,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [],
+  "AiSlots": [],
+  "AoSlots": [
+    { "Role": "rampOutAo", "DisplayName": "斜坡平滑输出AO", "Suffix": "RampAo", "DataType": "Int" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_riseStep", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "2.5" },
+    { "PinName": "i_fallStep", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "5.0" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeAnalogCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_rampOutAo", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "rampOutAo" }
+  ]
+}

@@ -1,0 +1,44 @@
+FUNCTION_BLOCK "FB_ValveAnalog"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_posFeedbackRaw : Int;
+   END_VAR
+   VAR_OUTPUT 
+      o_posOutputRaw : Int;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeAnalogCtrl";
+   END_VAR
+   VAR 
+      instDevTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempCmdPct : Real;
+      tempFbkPct : Real;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+   END_IF;
+
+   IF NOT #i_interlockOk THEN
+      #tempCmdPct := 0.0;
+   ELSE
+      #tempCmdPct := #iq_ctrl.simValue;
+      IF #tempCmdPct < 0.0 THEN #tempCmdPct := 0.0; END_IF;
+      IF #tempCmdPct > 100.0 THEN #tempCmdPct := 100.0; END_IF;
+   END_IF;
+
+   #o_posOutputRaw := REAL_TO_INT((#tempCmdPct / 100.0) * 27648.0);
+   #tempFbkPct := (INT_TO_REAL(#i_posFeedbackRaw) / 27648.0) * 100.0;
+   #iq_ctrl.scaledValue := #tempFbkPct;
+
+   #instDevTimer(IN := (ABS(#tempCmdPct - #tempFbkPct) > 8.0) AND #i_interlockOk AND NOT #iq_ctrl.cmdBypassAlarm AND NOT #iq_ctrl.cmdSimEnable, PT := T#6S);
+   IF #instDevTimer.Q THEN
+      #iq_ctrl.error := TRUE;
+   END_IF;
+
+   #iq_ctrl.warnHigh := #tempFbkPct >= #iq_ctrl.highAlarmLimit;
+   #iq_ctrl.normalOk := #i_interlockOk AND NOT #iq_ctrl.error;
+END_FUNCTION_BLOCK

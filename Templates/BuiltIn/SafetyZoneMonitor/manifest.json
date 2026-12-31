@@ -1,0 +1,31 @@
+{
+  "Id": "SafetyZoneMonitor",
+  "Name": "安全门/光栅 · 双通道安全监控 (FB_SafetyZone)",
+  "Category": "安全与声光信号",
+  "Description": "标准产线安全回路监控块：监控安全门开关与安全光栅信号，触发后锁存保护，必须回路恢复且收到人工复位上升沿才允许重新释放。",
+  "SupportedMethods": [ "急停/安全门/光栅联锁", "触发展开自锁防误启动", "人工复位上升沿释放", "维护模式安全门旁路" ],
+  "FbName": "FB_SafetyZone",
+  "UdtName": "typeDeviceAuxCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "doorClosed", "DisplayName": "安全门闭合信号", "Suffix": "DoorOk", "DataType": "Bool" },
+    { "Role": "lightCurtain", "DisplayName": "安全光栅正常信号", "Suffix": "CurtainOk", "DataType": "Bool" },
+    { "Role": "safetyRelayFbk", "DisplayName": "安全继电器吸合反馈", "Suffix": "RelayOk", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "doorLockOut", "DisplayName": "安全门电磁锁上锁输出", "Suffix": "DoorLock", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_doorClosed", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "doorClosed" },
+    { "PinName": "i_lightCurtain", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "lightCurtain" },
+    { "PinName": "i_safetyRelayFbk", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "safetyRelayFbk" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeDeviceAuxCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_doorLock", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "doorLockOut" }
+  ]
+}

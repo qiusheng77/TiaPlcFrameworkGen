@@ -100,6 +100,18 @@ NON_RETAIN
                         sb.AppendLine($"            {sym}_SimEn : Bool;  // [{act.Name}] 软件仿真模式开关");
                         mCnt += 1;
                     }
+                    else if (string.Equals(udt, "typeProcessCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"            {sym}_Enable : Bool; // [{act.Name}] 使能控制回路/计数");
+                        sb.AppendLine($"            {sym}_Reset : Bool;  // [{act.Name}] 数值/积分清零");
+                        mCnt += 2;
+                    }
+                    else if (string.Equals(udt, "typeDeviceAuxCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"            {sym}_Trig : Bool;   // [{act.Name}] 手动触发/测试");
+                        sb.AppendLine($"            {sym}_Clear : Bool;  // [{act.Name}] 消音/统计清零");
+                        mCnt += 2;
+                    }
                 }
                 if (mCnt == 0) sb.AppendLine("            reserved : Bool;");
                 sb.AppendLine("         END_STRUCT;");
@@ -198,7 +210,19 @@ BEGIN
                     }
                     else if (string.Equals(udt, "typeAnalogCtrl", StringComparison.OrdinalIgnoreCase))
                     {
-                        sb.AppendLine($"         \"{hmiDb}\".{sym}.simEnable := \"DB_CentralCtrl\".Manual.{p}.{sym}_SimEn;");
+                        sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdSimEnable := \"DB_CentralCtrl\".Manual.{p}.{sym}_SimEn;");
+                        anyManualLine = true;
+                    }
+                    else if (string.Equals(udt, "typeProcessCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdEnable := \"DB_CentralCtrl\".Manual.{p}.{sym}_Enable;");
+                        sb.AppendLine($"         IF \"DB_CentralCtrl\".Manual.{p}.{sym}_Reset THEN \"{hmiDb}\".{sym}.cmdResetValue := TRUE; \"DB_CentralCtrl\".Manual.{p}.{sym}_Reset := FALSE; END_IF;");
+                        anyManualLine = true;
+                    }
+                    else if (string.Equals(udt, "typeDeviceAuxCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"         IF \"DB_CentralCtrl\".Manual.{p}.{sym}_Trig THEN \"{hmiDb}\".{sym}.cmdTrigger := TRUE; \"DB_CentralCtrl\".Manual.{p}.{sym}_Trig := FALSE; END_IF;");
+                        sb.AppendLine($"         IF \"DB_CentralCtrl\".Manual.{p}.{sym}_Clear THEN \"{hmiDb}\".{sym}.cmdMuteOrClear := TRUE; \"DB_CentralCtrl\".Manual.{p}.{sym}_Clear := FALSE; END_IF;");
                         anyManualLine = true;
                     }
                 }
