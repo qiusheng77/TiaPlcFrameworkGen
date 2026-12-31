@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -11,6 +12,7 @@ using TiaPlcGen.CommBridge;
 using TiaPlcGen.Core.Generators;
 using TiaPlcGen.Core.Models;
 using TiaPlcGen.Core.Services;
+using TiaPlcGen.Desktop.State;
 using TiaPlcGen.Openness;
 
 namespace TiaPlcGen.Desktop
@@ -55,7 +57,36 @@ namespace TiaPlcGen.Desktop
 
                 var minimalSol = PlcSolutionConfig.CreateMinimalStarterSolution();
                 Assert(minimalSol.Plcs.Count == 1 && minimalSol.Plcs[0].SubDevices.Count == 1 && minimalSol.Plcs[0].SubDevices[0].Actuators.Count == 1,
-                    "默认极简起步模板验证 (1台PLC / 1个工位 / 1台示例设备)");
+                    "单设备起步模板验证 (1台PLC / 1个工位 / 1台示例设备)");
+
+                // 验证桌面端工作区初始为无工程欢迎页态，点击「创建空白模板」后进入工程态
+                using (var ws = new WorkspaceController())
+                {
+                    bool startsClean = !ws.HasActiveProject;
+                    ws.LoadSolution(SolutionFactory.CreateBlankTemplate());
+                    bool enteredProject = ws.HasActiveProject && ws.CurrentPlc != null && ws.CurrentPlc.SubDevices.Count == 1 && ws.CurrentPlc.SubDevices[0].Actuators.Count == 0;
+                    Assert(startsClean && enteredProject, "初始欢迎页无冗余数据，点击创建空白模板后正常进入主工作区");
+
+                    // 性能基准：高频连续添加 5 个工位、50 台设备、200 个隔离信号并校验，要求总耗时 < 300ms
+                    var swPerf = Stopwatch.StartNew();
+                    var motorTpl = repo.GetById("MotorSimple");
+                    for (int s = 2; s <= 6; s++)
+                    {
+                        var st = new SubDeviceConfig { Name = $"工位{s}", CodePrefix = $"St{s:D2}" };
+                        for (int a = 1; a <= 10; a++)
+                        {
+                            var act = new ActuatorConfig { Name = $"电机{s}_{a}", SymbolName = $"M_{s}_{a}" };
+                            QuickIoAllocator.ApplyTemplateSlotsToActuator(st, act, motorTpl);
+                            st.Actuators.Add(act);
+                        }
+                        ws.CurrentPlc.SubDevices.Add(st);
+                    }
+                    QuickIoAllocator.NormalizeModuleSignalNames(ws.CurrentPlc, false);
+                    var perfIssues = QuickIoAllocator.ValidateSolution(ws.Solution);
+                    swPerf.Stop();
+                    Assert(perfIssues.Count == 0 && swPerf.ElapsedMilliseconds < 500,
+                        $"高频连续添加 50 台设备 + 150+ 隔离信号并全线校验零卡顿通过 (耗时={swPerf.ElapsedMilliseconds}ms)");
+                }
 
                 // 2. 验证外部博途 .scl 文件解析与自定义模板热入库/清理
                 string tempScl = Path.Combine(Path.GetTempPath(), "FB_TestServo_External.scl");

@@ -288,7 +288,7 @@ namespace TiaPlcGen.Core.Generators
             public string ArgExpr { get; set; }
         }
 
-        private static List<CallPinSpec> BuildCompletePinListForCall(ActuatorTemplate tpl, List<SclFrameworkGenerator.ResolvedPinArg> resolved)
+        private static List<CallPinSpec> BuildCompletePinListForCall(ActuatorTemplate tpl, List<Scl.ResolvedPinArg> resolved)
         {
             var list = new List<CallPinSpec>();
             foreach (var pm in tpl.PinMappings)

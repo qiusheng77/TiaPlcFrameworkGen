@@ -1,0 +1,890 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.ObjectModel;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+using TiaPlcGen.Core.Generators;
+using TiaPlcGen.Core.Models;
+using TiaPlcGen.Core.Services;
+using TiaPlcGen.Desktop.Rendering;
+using TiaPlcGen.Desktop.State;
+
+namespace TiaPlcGen.Desktop.Views
+{
+    /// <summary>
+    /// 高性能架构建模与隔离 IO 配置视图：
+    /// 采用静态冻结画刷 + ObservableCollection 增量更新 + 帧合并/防抖重绘 + 惰性预览构建，确保添加/编辑 0 卡顿！
+    /// </summary>
+    public partial class ModelingView : UserControl
+    {
+        private WorkspaceController _ws;
+        private bool _suppressUiEvents;
+        private bool _treeRenderQueued;
+        private bool _isRenderingArchTree;
+        private DispatcherTimer _textDebounceTimer;
+
+        private readonly ObservableCollection<UnifiedIoRowVm> _ioRows = new ObservableCollection<UnifiedIoRowVm>();
+
+        public ModelingView()
+        {
+            InitializeComponent();
+            GridUnifiedIo.ItemsSource = _ioRows;
+            CmbTiaVersion.ItemsSource = Enum.GetValues(typeof(TiaVersion)).Cast<TiaVersion>().ToList();
+        }
+
+        public void Initialize(WorkspaceController workspace)
+        {
+            _ws = workspace;
+            _ws.ActivePlcChanged += OnActivePlcChanged;
+            _ws.TemplatesChanged += RefreshProgramTypeDropdown;
+
+            _textDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(120) };
+            _textDebounceTimer.Tick += (s, e) =>
+            {
+                _textDebounceTimer.Stop();
+                RenderTreeNow();
+                RefreshPlcRootPreviewIfVisible();
+                _ws?.NotifySummaryChanged();
+            };
+
+            RefreshProgramTypeDropdown();
+        }
+
+        private void OnActivePlcChanged()
+        {
+            if (_ws == null || !_ws.HasActiveProject) return;
+            RefreshPlcSwitcherPills();
+            BindSelectedNodeToBottomPanel();
+            ScheduleTreeRender();
+        }
+
+        public void RefreshProgramTypeDropdown()
+        {
+            if (_ws == null || CmbProgramType == null) return;
+            var options = new List<ProgramTypeOptionVm>
+            {
+                new ProgramTypeOptionVm { Id = string.Empty, DisplayTitle = "未绑定 (仅生成隔离映射信号)", Template = null }
+            };
+
+            foreach (var tpl in _ws.TemplateRepo.GetActuatorTemplates())
+            {
+                string prefix = tpl.IsBuiltIn ? $"[{tpl.Category}] " : "[外部扩展] ";
+                options.Add(new ProgramTypeOptionVm
+                {
+                    Id = tpl.Id,
+                    DisplayTitle = $"{prefix}{tpl.Name}",
+                    Template = tpl
+                });
+            }
+
+            bool prev = _suppressUiEvents;
+            _suppressUiEvents = true;
+            CmbProgramType.ItemsSource = options;
+            _suppressUiEvents = prev;
+        }
+
+        // ==================== 高性能帧合并 & 防抖重绘调度 ====================
+
+        public void RenderTreeNow()
+        {
+            if (ArchTreeCanvas == null || _ws?.CurrentPlc == null || _isRenderingArchTree) return;
+            _isRenderingArchTree = true;
+            try
+            {
+                ArchTreeRenderer.Render(
+                    ArchTreeCanvas,
+                    ArchScrollViewer,
+                    _ws.CurrentPlc,
+                    _ws.TemplateRepo.GetTemplateDictionary(),
+                    _ws.SelectedNodeKind,
+                    _ws.CurrentStation,
+                    _ws.CurrentActuator,
+                    onSelectPlcRoot: () =>
+                    {
+                        _ws.SelectPlcRoot();
+                        BindSelectedNodeToBottomPanel();
+                        ScheduleTreeRender();
+                    },
+                    onSelectStation: st =>
+                    {
+                        _ws.SelectStation(st);
+                        BindSelectedNodeToBottomPanel();
+                        ScheduleTreeRender();
+                    },
+                    onQuickAddDeviceToStation: st =>
+                    {
+                        _ws.SelectStation(st);
+                        BtnAddActuator_Click(this, new RoutedEventArgs());
+                    },
+                    onSelectActuator: (st, act) =>
+                    {
+                        _ws.SelectActuator(st, act);
+                        BindSelectedNodeToBottomPanel();
+                        ScheduleTreeRender();
+                    });
+            }
+            finally
+            {
+                _isRenderingArchTree = false;
+            }
+        }
+
+        private void ScheduleTreeRender()
+        {
+            if (_treeRenderQueued) return;
+            _treeRenderQueued = true;
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+            {
+                _treeRenderQueued = false;
+                RenderTreeNow();
+            }));
+        }
+
+        private void ScheduleDebouncedTextSync()
+        {
+            if (_textDebounceTimer == null) return;
+            _textDebounceTimer.Stop();
+            _textDebounceTimer.Start();
+        }
+
+        private void ArchScrollViewer_SizeChanged(object sender, SizeChangedEventArgs e)
+        {
+            if (_isRenderingArchTree || _ws?.CurrentPlc == null) return;
+            if (Math.Abs(e.NewSize.Width - e.PreviousSize.Width) < 2) return;
+            ScheduleTreeRender();
+        }
+
+        // ==================== 多 PLC 切换胶囊栏 ====================
+
+        public void RefreshPlcSwitcherPills()
+        {
+            if (PnlPlcPills == null || _ws?.Solution == null) return;
+            PnlPlcPills.Children.Clear();
+            LblPlcCountBadge.Text = $"{_ws.Solution.Plcs.Count} 台";
+
+            foreach (var plc in _ws.Solution.Plcs)
+            {
+                bool active = plc == _ws.CurrentPlc;
+                string cpuShort = (plc.CpuModel ?? "CPU 1214C").Split('(')[0].Trim();
+                var pill = new Border
+                {
+                    CornerRadius = new CornerRadius(6),
+                    Padding = new Thickness(11, 5, 11, 5),
+                    Margin = new Thickness(0, 0, 8, 0),
+                    Cursor = Cursors.Hand,
+                    Background = active ? UiBrushes.Accent : UiBrushes.SurfaceOffWhite,
+                    BorderBrush = active ? UiBrushes.Accent : UiBrushes.BorderInput,
+                    BorderThickness = new Thickness(1),
+                    ToolTip = $"{plc.ProjectName} | {plc.CpuModel} | {plc.PlcIpAddress} | {plc.SubDevices.Count} 工位"
+                };
+
+                var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                sp.Children.Add(new Ellipse
+                {
+                    Width = 7,
+                    Height = 7,
+                    Fill = active ? Brushes.White : UiBrushes.BlueDot,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 0, 6, 0)
+                });
+                sp.Children.Add(new TextBlock
+                {
+                    Text = plc.ProjectName,
+                    Foreground = active ? Brushes.White : UiBrushes.TextDark,
+                    FontWeight = active ? FontWeights.Bold : FontWeights.SemiBold,
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+                sp.Children.Add(new TextBlock
+                {
+                    Text = $" · {cpuShort.Replace("CPU ", "")} ({plc.SubDevices.Count}工位)",
+                    Foreground = active ? UiBrushes.AccentPillSub : UiBrushes.TextMuted,
+                    FontSize = 11,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
+
+                pill.Child = sp;
+                var captured = plc;
+                pill.MouseLeftButtonUp += (s, e) => _ws.SwitchActivePlc(captured);
+                PnlPlcPills.Children.Add(pill);
+            }
+        }
+
+        private void BtnAddPlc_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.Solution == null) return;
+            int nextNum = _ws.Solution.Plcs.Count + 1;
+            string plcName = $"PLC_{nextNum:D2}";
+            int suffix = nextNum;
+            while (_ws.Solution.Plcs.Any(p => string.Equals(p.ProjectName, plcName, StringComparison.OrdinalIgnoreCase)))
+            {
+                suffix++;
+                plcName = $"PLC_{suffix:D2}";
+            }
+
+            var newPlc = new PlcProjectConfig
+            {
+                ProjectName = plcName,
+                TargetTiaVersion = _ws.Solution.TargetTiaVersion,
+                GenerationMode = _ws.Solution.GenerationMode,
+                CpuModel = "CPU 1214C DC/DC/DC",
+                CpuOrderNumber = "6ES7 214-1AG40-0XB0/V4.4",
+                PlcIpAddress = $"192.168.0.{10 * nextNum}",
+                HmiDbBaseNumber = 100
+            };
+            newPlc.SubDevices.Add(new SubDeviceConfig
+            {
+                Name = "工位1",
+                Description = "空白工位模块",
+                CodePrefix = "St01",
+                GenerateSequenceBlock = true
+            });
+
+            _ws.Solution.Plcs.Add(newPlc);
+            _ws.SwitchActivePlc(newPlc, ArchSelectedNodeKind.PlcRoot);
+            _ws.ReportStatus($"已新增控制器 [{newPlc.ProjectName}]，当前共 {_ws.Solution.Plcs.Count} 台 PLC");
+        }
+
+        private void BtnDeletePlc_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.Solution == null || _ws.CurrentPlc == null) return;
+            if (_ws.Solution.Plcs.Count <= 1)
+            {
+                MessageBox.Show(Window.GetWindow(this), "工程中至少需要保留 1 台 PLC 控制器。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (MessageBox.Show(Window.GetWindow(this), $"确定删除 PLC [{_ws.CurrentPlc.ProjectName}] 吗？",
+                "确认删除 PLC", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+
+            _ws.Solution.Plcs.Remove(_ws.CurrentPlc);
+            _ws.SwitchActivePlc(_ws.Solution.Plcs[0]);
+        }
+
+        // ==================== 下半框节点联动绑定 ====================
+
+        public void BindSelectedNodeToBottomPanel()
+        {
+            if (BottomPanelActuator == null || _ws?.CurrentPlc == null) return;
+            bool prev = _suppressUiEvents;
+            _suppressUiEvents = true;
+
+            BottomPanelActuator.Visibility = _ws.SelectedNodeKind == ArchSelectedNodeKind.Actuator ? Visibility.Visible : Visibility.Collapsed;
+            BottomPanelStation.Visibility = _ws.SelectedNodeKind == ArchSelectedNodeKind.Station ? Visibility.Visible : Visibility.Collapsed;
+            BottomPanelPlcRoot.Visibility = _ws.SelectedNodeKind == ArchSelectedNodeKind.PlcRoot ? Visibility.Visible : Visibility.Collapsed;
+
+            if (_ws.SelectedNodeKind == ArchSelectedNodeKind.Actuator)
+            {
+                BindCurrentActuatorToUi();
+            }
+            else if (_ws.SelectedNodeKind == ArchSelectedNodeKind.Station && _ws.CurrentStation != null)
+            {
+                BindCurrentStationToUi();
+            }
+            else
+            {
+                SyncPlcGlobalFieldsFromProject();
+                RefreshPlcRootPreviewIfVisible();
+            }
+
+            _suppressUiEvents = prev;
+        }
+
+        private void BindCurrentStationToUi()
+        {
+            var plc = _ws.CurrentPlc;
+            var st = _ws.CurrentStation;
+            string ioDb = TiaFolderLayout.IoDbName(st);
+            string hmiDb = TiaFolderLayout.HmiDbName(st);
+            int hmiNum = TiaFolderLayout.HmiDbNumber(plc, st);
+            int centralNum = TiaFolderLayout.CentralDbNumber(plc);
+
+            LblStationBreadcrumb.Text = $"{plc.ProjectName} > {st.Name}";
+            TxtSubName.Text = st.Name;
+            TxtSubPrefix.Text = st.CodePrefix;
+            TxtSubDesc.Text = st.Description;
+            LblStationIsolationBanner.Text =
+                $"隔离资源：{ioDb} · {hmiDb} [DB{hmiNum}] · 集中总控 DB_CentralCtrl [DB{centralNum}] · 用户映射 {TiaFolderLayout.MapInFcName(st)} / {TiaFolderLayout.MapOutFcName(st)}";
+
+            var summaryRows = new List<UnifiedIoRowVm>();
+            foreach (var a in st.Actuators)
+            {
+                foreach (var p in a.DiPoints.Concat(a.DoPoints).Concat(a.AiPoints).Concat(a.AoPoints))
+                {
+                    summaryRows.Add(new UnifiedIoRowVm
+                    {
+                        OwnerActuatorName = a.Name,
+                        IsolatedDbName = ioDb,
+                        Point = p
+                    });
+                }
+            }
+            GridStationSummaryIo.ItemsSource = summaryRows;
+            PnlEmptyStationHint.Visibility = st.Actuators.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void BindCurrentActuatorToUi()
+        {
+            var act = _ws.CurrentActuator;
+            var st = _ws.CurrentStation;
+            if (act == null)
+            {
+                if (st != null) _ws.SelectStation(st);
+                else _ws.SelectPlcRoot();
+                BindSelectedNodeToBottomPanel();
+                return;
+            }
+
+            LblActuatorIoDbBadge.Text = st != null ? TiaFolderLayout.IoDbName(st) : "DB_IO_St01";
+            LblSelectedBreadcrumb.Text = $"{_ws.CurrentPlc.ProjectName} > {st?.Name} > {act.Name}";
+            TxtActuatorName.Text = act.Name;
+            TxtActuatorSymbol.Text = act.SymbolName;
+
+            var options = CmbProgramType.ItemsSource as List<ProgramTypeOptionVm>;
+            var matchedOpt = options?.FirstOrDefault(o => string.Equals(o.Id, act.TemplateId ?? "", StringComparison.OrdinalIgnoreCase))
+                             ?? options?.FirstOrDefault();
+            CmbProgramType.SelectedItem = matchedOpt;
+            CmbProgramType.ToolTip = matchedOpt?.Template?.SupportedMethods?.Count > 0
+                ? "已封装控制方法：\n• " + string.Join("\n• ", matchedOpt.Template.SupportedMethods)
+                : null;
+
+            ChkEthernet.IsChecked = act.UseEthernet;
+            ChkRs485.IsChecked = act.UseRs485;
+
+            TxtEthIp.Text = act.Ethernet.RemoteIp;
+            TxtEthPort.Text = act.Ethernet.RemotePort.ToString();
+            TxtEthAddr.Text = act.Ethernet.DataAddress.ToString();
+            TxtEthLen.Text = act.Ethernet.DataLength.ToString();
+            TxtEthConnId.Text = act.Ethernet.ConnectionId.ToString();
+
+            Txt485Slave.Text = act.Rs485.SlaveAddress.ToString();
+            Txt485Mode.Text = act.Rs485.Mode.ToString();
+            Txt485Addr.Text = act.Rs485.DataAddress.ToString();
+            Txt485Len.Text = act.Rs485.DataLength.ToString();
+
+            ReloadUnifiedIoRows();
+        }
+
+        private void RefreshPlcRootPreviewIfVisible()
+        {
+            if (_ws?.CurrentPlc == null || BottomPanelPlcRoot.Visibility != Visibility.Visible) return;
+            var plc = _ws.CurrentPlc;
+            LblPlcArchSummaryText.Text =
+                $"当前 PLC：{plc.SubDevices.Count} 个工位 · {plc.SubDevices.Sum(s => s.Actuators.Count)} 台设备  |  " +
+                $"DI:{plc.TotalDiCount}  DO:{plc.TotalDoCount}  AI:{plc.TotalAiCount}  AO:{plc.TotalAoCount}";
+            TxtFolderTreePreview.Text = TiaFolderLayout.BuildTreePreview(plc, _ws.TemplateRepo.GetTemplateDictionary());
+        }
+
+        private void SyncPlcGlobalFieldsFromProject()
+        {
+            var sol = _ws?.Solution;
+            var plc = _ws?.CurrentPlc;
+            if (sol == null || plc == null) return;
+            if (plc.CommSuite == null) plc.CommSuite = new PlcCommSuiteConfig();
+
+            TxtSolutionName.Text = sol.SolutionName;
+            TxtProjectName.Text = plc.ProjectName;
+            CmbTiaVersion.SelectedItem = plc.TargetTiaVersion;
+            CmbGenMode.SelectedIndex = plc.GenerationMode == CodeGenMode.AllScl ? 0
+                                     : (plc.GenerationMode == CodeGenMode.HybridSclLad ? 1 : 2);
+            TxtOverviewPlcIp.Text = plc.PlcIpAddress;
+            TxtHmiBaseDb.Text = plc.HmiDbBaseNumber.ToString();
+
+            foreach (ComboBoxItem item in CmbCpuOrder.Items)
+            {
+                string tag = item.Tag?.ToString() ?? string.Empty;
+                if (!string.IsNullOrEmpty(tag) && !string.IsNullOrEmpty(plc.CpuOrderNumber) &&
+                    tag.Split('/')[0].Equals(plc.CpuOrderNumber.Split('/')[0], StringComparison.OrdinalIgnoreCase))
+                {
+                    CmbCpuOrder.SelectedItem = item;
+                    break;
+                }
+            }
+
+            var port = plc.Rs485Ports.FirstOrDefault();
+            if (port != null)
+            {
+                TxtHwId485.Text = port.HwIdentifier.ToString();
+                TxtBaud485.Text = port.BaudRate.ToString();
+            }
+
+            var cs = plc.CommSuite;
+            ChkSuiteRtuMaster.IsChecked = cs.EnableModbusRtuMaster;
+            ChkSuiteRtuSlave.IsChecked = cs.EnableModbusRtuSlave;
+            TxtSuiteRtuSlaveAddr.Text = cs.RtuSlaveAddress.ToString();
+            TxtSuiteRtuSlaveHw.Text = cs.RtuSlaveHwId.ToString();
+
+            ChkSuiteTcpClient.IsChecked = cs.EnableModbusTcpClient;
+            ChkSuiteTcpServer.IsChecked = cs.EnableModbusTcpServer;
+            TxtSuiteTcpSrvPort.Text = cs.TcpServerPort.ToString();
+            TxtSuiteTcpSrvConn.Text = cs.TcpServerConnId.ToString();
+
+            ChkSuiteS7PutGet.IsChecked = cs.EnableS7PutGet;
+            TxtSuiteS7ConnId.Text = cs.S7ConnectionId.ToString();
+            TxtSuiteS7PartnerDb.Text = cs.S7PartnerDbNumber.ToString();
+
+            ChkSuiteTcpSocket.IsChecked = cs.EnableTcpSocket;
+            TxtSuiteSocketIp.Text = cs.SocketRemoteIp;
+            TxtSuiteSocketPort.Text = cs.SocketRemotePort.ToString();
+
+            ChkSuiteSerialPtp.IsChecked = cs.EnableSerialPtp;
+            TxtSuitePtpHw.Text = cs.PtpPortHwId.ToString();
+
+            ChkSuiteProfinetIo.IsChecked = cs.EnableProfinetIo;
+            TxtSuitePnWd.Text = cs.ProfinetWatchdogMs.ToString();
+        }
+
+        // ==================== IO 信号增量表操作（零重载、极速响应） ====================
+
+        private void UpdateFilterPillCounts()
+        {
+            var act = _ws?.CurrentActuator;
+            int di = act?.DiPoints.Count ?? 0;
+            int dq = act?.DoPoints.Count ?? 0;
+            int ai = act?.AiPoints.Count ?? 0;
+            int ao = act?.AoPoints.Count ?? 0;
+
+            FilterAll.Content = $"全部 ({di + dq + ai + ao})";
+            FilterDi.Content = $"DI ({di})";
+            FilterDo.Content = $"DO ({dq})";
+            FilterAi.Content = $"AI ({ai})";
+            FilterAo.Content = $"AO ({ao})";
+            bool hasComm = act != null && (act.UseRs485 || act.UseEthernet);
+            FilterComm.Content = hasComm ? "设备通讯 ●" : "设备通讯";
+        }
+
+        private void ReloadUnifiedIoRows()
+        {
+            UpdateFilterPillCounts();
+
+            bool showComm = FilterComm.IsChecked == true;
+            PnlCommCards.Visibility = showComm ? Visibility.Visible : Visibility.Collapsed;
+            PnlUnifiedIoTable.Visibility = showComm ? Visibility.Collapsed : Visibility.Visible;
+            PnlAddIoButtons.Visibility = showComm ? Visibility.Collapsed : Visibility.Visible;
+
+            if (showComm || _ws?.CurrentActuator == null) return;
+
+            var act = _ws.CurrentActuator;
+            IEnumerable<IoPointConfig> pts;
+            if (FilterDi.IsChecked == true) pts = act.DiPoints;
+            else if (FilterDo.IsChecked == true) pts = act.DoPoints;
+            else if (FilterAi.IsChecked == true) pts = act.AiPoints;
+            else if (FilterAo.IsChecked == true) pts = act.AoPoints;
+            else pts = act.DiPoints.Concat(act.DoPoints).Concat(act.AiPoints).Concat(act.AoPoints);
+
+            string ioDb = _ws.CurrentStation != null ? TiaFolderLayout.IoDbName(_ws.CurrentStation) : "DB_IO_St01";
+            _ioRows.Clear();
+            foreach (var p in pts)
+                _ioRows.Add(new UnifiedIoRowVm { IsolatedDbName = ioDb, Point = p });
+
+            PnlEmptyIoHint.Visibility = _ioRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void IoFilter_Checked(object sender, RoutedEventArgs e)
+        {
+            if (GridUnifiedIo == null || _ws == null) return;
+            ReloadUnifiedIoRows();
+        }
+
+        private void BtnAddDi_Click(object sender, RoutedEventArgs e) => AddCustomIoRow(IoDirection.DI);
+        private void BtnAddDo_Click(object sender, RoutedEventArgs e) => AddCustomIoRow(IoDirection.DO);
+        private void BtnAddAi_Click(object sender, RoutedEventArgs e) => AddCustomIoRow(IoDirection.AI);
+        private void BtnAddAo_Click(object sender, RoutedEventArgs e) => AddCustomIoRow(IoDirection.AO);
+
+        private void AddCustomIoRow(IoDirection dir)
+        {
+            var act = _ws?.CurrentActuator;
+            var st = _ws?.CurrentStation;
+            if (act == null || st == null) return;
+
+            var targetList = QuickIoAllocator.GetPointListByDirection(act, dir);
+            int idx = targetList.Count + 1;
+            string sym = QuickIoAllocator.SanitizeIdentifier(act.SymbolName);
+            string fieldName = $"{sym}_{dir}{idx}";
+            while (targetList.Any(p => string.Equals(p.FieldName, fieldName, StringComparison.OrdinalIgnoreCase)))
+                fieldName = $"{sym}_{dir}{++idx}";
+
+            var newPt = new IoPointConfig
+            {
+                Direction = dir,
+                Role = $"custom_{dir}_{idx}",
+                DataType = (dir == IoDirection.DI || dir == IoDirection.DO) ? "Bool" : "Int",
+                FieldName = fieldName,
+                Comment = $"{act.Name}-{dir}信号{idx}"
+            };
+            targetList.Add(newPt);
+
+            // 增量追加至 ObservableCollection，无需重建整个 DataGrid！
+            bool matchesFilter = FilterAll.IsChecked == true
+                || (FilterDi.IsChecked == true && dir == IoDirection.DI)
+                || (FilterDo.IsChecked == true && dir == IoDirection.DO)
+                || (FilterAi.IsChecked == true && dir == IoDirection.AI)
+                || (FilterAo.IsChecked == true && dir == IoDirection.AO);
+
+            if (matchesFilter)
+            {
+                _ioRows.Add(new UnifiedIoRowVm { IsolatedDbName = TiaFolderLayout.IoDbName(st), Point = newPt });
+                PnlEmptyIoHint.Visibility = Visibility.Collapsed;
+            }
+            UpdateFilterPillCounts();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+        }
+
+        private void BtnRemoveUnifiedIoRow_Click(object sender, RoutedEventArgs e)
+        {
+            var act = _ws?.CurrentActuator;
+            if (act == null) return;
+            if (!((sender as FrameworkElement)?.DataContext is UnifiedIoRowVm row) || row.Point == null) return;
+
+            act.DiPoints.Remove(row.Point);
+            act.DoPoints.Remove(row.Point);
+            act.AiPoints.Remove(row.Point);
+            act.AoPoints.Remove(row.Point);
+
+            _ioRows.Remove(row);
+            PnlEmptyIoHint.Visibility = _ioRows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateFilterPillCounts();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+        }
+
+        private void IoGrid_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e) => _ws?.NotifySummaryChanged();
+
+        // ==================== 工位 / 设备 增删与属性编辑 ====================
+
+        private void BtnAddSubDevice_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.CurrentPlc == null) return;
+            int nextNum = _ws.CurrentPlc.SubDevices.Count + 1;
+            string prefix = $"St{nextNum:D2}";
+            while (_ws.CurrentPlc.SubDevices.Any(s => string.Equals(s.CodePrefix, prefix, StringComparison.OrdinalIgnoreCase)))
+            {
+                nextNum++;
+                prefix = $"St{nextNum:D2}";
+            }
+
+            var sub = new SubDeviceConfig
+            {
+                Name = $"工位{nextNum}",
+                Description = $"工位{nextNum}独立隔离模块",
+                CodePrefix = prefix,
+                GenerateSequenceBlock = true
+            };
+            _ws.CurrentPlc.SubDevices.Add(sub);
+            _ws.SelectStation(sub);
+
+            RefreshPlcSwitcherPills();
+            BindSelectedNodeToBottomPanel();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+            _ws.ReportStatus($"已新增隔离工位 [{sub.Name}] ({sub.IsolatedIoDbName})");
+        }
+
+        private void BtnDeleteSubDevice_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.CurrentPlc == null || _ws.CurrentStation == null) return;
+            if (MessageBox.Show(Window.GetWindow(this), $"确定删除工位 [{_ws.CurrentStation.Name}] 及其下属 {_ws.CurrentStation.Actuators.Count} 台设备吗？",
+                "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+
+            _ws.CurrentPlc.SubDevices.Remove(_ws.CurrentStation);
+            var firstSt = _ws.CurrentPlc.SubDevices.FirstOrDefault();
+            var firstAct = firstSt?.Actuators.FirstOrDefault();
+            if (firstAct != null) _ws.SelectActuator(firstSt, firstAct);
+            else if (firstSt != null) _ws.SelectStation(firstSt);
+            else _ws.SelectPlcRoot();
+
+            RefreshPlcSwitcherPills();
+            BindSelectedNodeToBottomPanel();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+        }
+
+        private void TxtSubMeta_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentStation == null) return;
+            var st = _ws.CurrentStation;
+            st.Name = TxtSubName.Text.Trim();
+            st.CodePrefix = TxtSubPrefix.Text.Trim();
+            st.Description = TxtSubDesc.Text.Trim();
+            LblStationBreadcrumb.Text = $"{_ws.CurrentPlc.ProjectName} > {st.Name}";
+            LblStationIsolationBanner.Text =
+                $"隔离资源：{TiaFolderLayout.IoDbName(st)} · {TiaFolderLayout.HmiDbName(st)} [DB{TiaFolderLayout.HmiDbNumber(_ws.CurrentPlc, st)}] · 集中总控 DB_CentralCtrl [DB{TiaFolderLayout.CentralDbNumber(_ws.CurrentPlc)}] · 用户映射 {TiaFolderLayout.MapInFcName(st)} / {TiaFolderLayout.MapOutFcName(st)}";
+            ScheduleDebouncedTextSync();
+        }
+
+        public void BtnAddActuator_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.CurrentPlc == null) return;
+            if (_ws.CurrentStation == null)
+            {
+                if (_ws.CurrentPlc.SubDevices.Count > 0)
+                    _ws.SelectStation(_ws.CurrentPlc.SubDevices[0]);
+                else
+                    BtnAddSubDevice_Click(sender, e);
+            }
+
+            var st = _ws.CurrentStation;
+            int nextIdx = st.Actuators.Count + 1;
+            string sym = $"Dev_{nextIdx:D2}";
+            while (st.Actuators.Any(a => string.Equals(a.SymbolName, sym, StringComparison.OrdinalIgnoreCase)))
+            {
+                nextIdx++;
+                sym = $"Dev_{nextIdx:D2}";
+            }
+
+            var act = new ActuatorConfig
+            {
+                Name = $"新设备{nextIdx}",
+                SymbolName = sym,
+                TemplateId = "MotorSimple"
+            };
+            QuickIoAllocator.ApplyTemplateSlotsToActuator(st, act, _ws.TemplateRepo.GetById("MotorSimple"));
+            st.Actuators.Add(act);
+
+            _ws.SelectActuator(st, act);
+            BindSelectedNodeToBottomPanel();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+            TxtActuatorName.Focus();
+            TxtActuatorName.SelectAll();
+            _ws.ReportStatus($"已在 [{st.Name}] 下新增设备 [{act.Name}]（隔离映射至 {st.IsolatedIoDbName}）");
+        }
+
+        private void BtnDeleteActuator_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.CurrentStation == null || _ws.CurrentActuator == null) return;
+            _ws.CurrentStation.Actuators.Remove(_ws.CurrentActuator);
+            var next = _ws.CurrentStation.Actuators.FirstOrDefault();
+            if (next != null) _ws.SelectActuator(_ws.CurrentStation, next);
+            else _ws.SelectStation(_ws.CurrentStation);
+
+            BindSelectedNodeToBottomPanel();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+        }
+
+        private void TxtActuatorHeader_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentActuator == null) return;
+            _ws.CurrentActuator.Name = TxtActuatorName.Text.Trim();
+            _ws.CurrentActuator.SymbolName = TxtActuatorSymbol.Text.Trim();
+            LblSelectedBreadcrumb.Text = $"{_ws.CurrentPlc.ProjectName} > {_ws.CurrentStation?.Name} > {_ws.CurrentActuator.Name}";
+            ScheduleDebouncedTextSync();
+        }
+
+        private void CmbProgramType_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentActuator == null) return;
+            if (!(CmbProgramType.SelectedItem is ProgramTypeOptionVm opt)) return;
+
+            var act = _ws.CurrentActuator;
+            act.DiPoints.Clear();
+            act.DoPoints.Clear();
+            act.AiPoints.Clear();
+            act.AoPoints.Clear();
+
+            QuickIoAllocator.ApplyTemplateSlotsToActuator(_ws.CurrentStation, act, opt.Template);
+            if (opt.Template != null && opt.Template.Id.Equals("MotorVfdModbus", StringComparison.OrdinalIgnoreCase))
+                act.UseRs485 = true;
+
+            if (FilterComm.IsChecked == true)
+                FilterAll.IsChecked = true;
+
+            BindCurrentActuatorToUi();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+            _ws.ReportStatus(opt.Template != null
+                ? $"已切换为 [{opt.Template.Name}]"
+                : $"已将 [{act.Name}] 设为未绑定纯信号模式");
+        }
+
+        private void ChkComm_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentActuator == null) return;
+            _ws.CurrentActuator.UseEthernet = ChkEthernet.IsChecked == true;
+            _ws.CurrentActuator.UseRs485 = ChkRs485.IsChecked == true;
+            UpdateFilterPillCounts();
+            _ws.NotifySummaryChanged();
+        }
+
+        private void CommParam_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentActuator == null) return;
+            var act = _ws.CurrentActuator;
+            act.Ethernet.RemoteIp = TxtEthIp.Text.Trim();
+            if (int.TryParse(TxtEthPort.Text, out int ep)) act.Ethernet.RemotePort = ep;
+            if (int.TryParse(TxtEthAddr.Text, out int ea)) act.Ethernet.DataAddress = ea;
+            if (int.TryParse(TxtEthLen.Text, out int el)) act.Ethernet.DataLength = el;
+            if (int.TryParse(TxtEthConnId.Text, out int ec)) act.Ethernet.ConnectionId = ec;
+            if (int.TryParse(Txt485Slave.Text, out int rs)) act.Rs485.SlaveAddress = rs;
+            if (int.TryParse(Txt485Mode.Text, out int rm)) act.Rs485.Mode = rm;
+            if (int.TryParse(Txt485Addr.Text, out int ra)) act.Rs485.DataAddress = ra;
+            if (int.TryParse(Txt485Len.Text, out int rl)) act.Rs485.DataLength = rl;
+        }
+
+        private void BtnQuickIo_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.CurrentPlc == null) return;
+            var win = new QuickIoWindow(_ws.CurrentPlc, _ws.CurrentStation, _ws.CurrentActuator) { Owner = Window.GetWindow(this) };
+            win.ShowDialog();
+            if (win.HasModified)
+            {
+                BindSelectedNodeToBottomPanel();
+                ScheduleTreeRender();
+                _ws.NotifySummaryChanged();
+                _ws.ReportStatus("已完成模块隔离信号规范化/批量导入");
+            }
+        }
+
+        private void BtnValidateFinish_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.Solution == null) return;
+            var issues = QuickIoAllocator.ValidateSolution(_ws.Solution);
+            if (issues.Count == 0)
+            {
+                int totalSt = _ws.Solution.Plcs.Sum(p => p.SubDevices.Count);
+                int totalAct = _ws.Solution.Plcs.Sum(p => p.SubDevices.Sum(s => s.Actuators.Count));
+                MessageBox.Show(Window.GetWindow(this),
+                    $"全线多 PLC 架构校验通过！\n\n• PLC 控制器数：{_ws.Solution.Plcs.Count} 台\n• 隔离工位总数：{totalSt} 个\n• 设备总数：{totalAct} 台",
+                    "校验通过", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+            {
+                string msg = string.Join("\n", issues.Take(12).Select(i => $"• [{i.Location}] {i.Message}"));
+                MessageBox.Show(Window.GetWindow(this), $"发现 {issues.Count} 项配置问题：\n\n{msg}", "校验报告", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        // ==================== PLC 根参数 & 8 大通讯协议事件 ====================
+
+        public void ShowPlcCommSuiteTab()
+        {
+            TabPlcComm.IsChecked = true;
+            PlcRootTab_Checked(this, new RoutedEventArgs());
+        }
+
+        private void PlcRootTab_Checked(object sender, RoutedEventArgs e)
+        {
+            if (PnlPlcBasicParams == null || PnlPlcCommSuite == null) return;
+            PnlPlcBasicParams.Visibility = TabPlcBasic.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            PnlPlcCommSuite.Visibility = TabPlcComm.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void TxtSolutionName_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.Solution == null) return;
+            _ws.Solution.SolutionName = TxtSolutionName.Text.Trim();
+            ScheduleDebouncedTextSync();
+        }
+
+        private void TxtProjectName_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentPlc == null) return;
+            _ws.CurrentPlc.ProjectName = TxtProjectName.Text.Trim();
+            RefreshPlcSwitcherPills();
+            ScheduleDebouncedTextSync();
+        }
+
+        private void CmbCpuOrder_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentPlc == null) return;
+            if (CmbCpuOrder.SelectedItem is ComboBoxItem item)
+            {
+                _ws.CurrentPlc.CpuModel = item.Content?.ToString() ?? "CPU 1214C DC/DC/DC";
+                _ws.CurrentPlc.CpuOrderNumber = item.Tag?.ToString() ?? "6ES7 214-1AG40-0XB0/V4.4";
+                RefreshPlcSwitcherPills();
+                ScheduleTreeRender();
+                RefreshPlcRootPreviewIfVisible();
+                _ws.NotifySummaryChanged();
+            }
+        }
+
+        private void CmbTiaVersion_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentPlc == null || CmbTiaVersion.SelectedItem == null) return;
+            var ver = (TiaVersion)CmbTiaVersion.SelectedItem;
+            _ws.CurrentPlc.TargetTiaVersion = ver;
+            _ws.Solution.TargetTiaVersion = ver;
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+        }
+
+        private void CmbGenMode_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentPlc == null) return;
+            var item = CmbGenMode.SelectedItem as ComboBoxItem;
+            string tag = item?.Tag?.ToString() ?? "AllScl";
+            if (Enum.TryParse(tag, out CodeGenMode mode))
+            {
+                _ws.CurrentPlc.GenerationMode = mode;
+                _ws.Solution.GenerationMode = mode;
+                _ws.NotifySummaryChanged();
+            }
+        }
+
+        private void TxtOverviewPlcIp_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentPlc == null) return;
+            _ws.CurrentPlc.PlcIpAddress = TxtOverviewPlcIp.Text.Trim();
+        }
+
+        private void TxtHmiBaseDb_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentPlc == null) return;
+            if (int.TryParse(TxtHmiBaseDb.Text.Trim(), out int baseNum) && baseNum >= 1)
+            {
+                _ws.CurrentPlc.HmiDbBaseNumber = baseNum;
+                ScheduleDebouncedTextSync();
+            }
+        }
+
+        private void TxtRs485PortGlobal_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentPlc == null) return;
+            var port = _ws.CurrentPlc.Rs485Ports.FirstOrDefault();
+            if (port == null) return;
+            if (int.TryParse(TxtHwId485.Text, out int hw)) port.HwIdentifier = hw;
+            if (int.TryParse(TxtBaud485.Text, out int baud)) port.BaudRate = baud;
+        }
+
+        private void PlcCommSuite_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentPlc == null) return;
+            if (_ws.CurrentPlc.CommSuite == null) _ws.CurrentPlc.CommSuite = new PlcCommSuiteConfig();
+            var cs = _ws.CurrentPlc.CommSuite;
+            cs.EnableModbusRtuMaster = ChkSuiteRtuMaster.IsChecked == true;
+            cs.EnableModbusRtuSlave = ChkSuiteRtuSlave.IsChecked == true;
+            cs.EnableModbusTcpClient = ChkSuiteTcpClient.IsChecked == true;
+            cs.EnableModbusTcpServer = ChkSuiteTcpServer.IsChecked == true;
+            cs.EnableS7PutGet = ChkSuiteS7PutGet.IsChecked == true;
+            cs.EnableTcpSocket = ChkSuiteTcpSocket.IsChecked == true;
+            cs.EnableSerialPtp = ChkSuiteSerialPtp.IsChecked == true;
+            cs.EnableProfinetIo = ChkSuiteProfinetIo.IsChecked == true;
+            RefreshPlcRootPreviewIfVisible();
+        }
+
+        private void PlcCommSuiteParam_Changed(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _ws?.CurrentPlc == null) return;
+            if (_ws.CurrentPlc.CommSuite == null) _ws.CurrentPlc.CommSuite = new PlcCommSuiteConfig();
+            var cs = _ws.CurrentPlc.CommSuite;
+            if (int.TryParse(TxtSuiteRtuSlaveAddr.Text, out int v1)) cs.RtuSlaveAddress = v1;
+            if (int.TryParse(TxtSuiteRtuSlaveHw.Text, out int v2)) cs.RtuSlaveHwId = v2;
+            if (int.TryParse(TxtSuiteTcpSrvPort.Text, out int v3)) cs.TcpServerPort = v3;
+            if (int.TryParse(TxtSuiteTcpSrvConn.Text, out int v4)) cs.TcpServerConnId = v4;
+            if (int.TryParse(TxtSuiteS7ConnId.Text, out int v5)) cs.S7ConnectionId = v5;
+            if (int.TryParse(TxtSuiteS7PartnerDb.Text, out int v6)) cs.S7PartnerDbNumber = v6;
+            cs.SocketRemoteIp = TxtSuiteSocketIp.Text.Trim();
+            if (int.TryParse(TxtSuiteSocketPort.Text, out int v7)) cs.SocketRemotePort = v7;
+            if (int.TryParse(TxtSuitePtpHw.Text, out int v8)) cs.PtpPortHwId = v8;
+            if (int.TryParse(TxtSuitePnWd.Text, out int v9)) cs.ProfinetWatchdogMs = v9;
+        }
+    }
+}

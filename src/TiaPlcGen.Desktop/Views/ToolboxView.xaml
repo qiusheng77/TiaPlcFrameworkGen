@@ -1,0 +1,224 @@
+<UserControl x:Class="TiaPlcGen.Desktop.Views.ToolboxView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+    <Grid Margin="20,16,20,10">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="14"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="博途工程生成与在线联调" FontSize="19" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
+                <TextBlock Text="多 PLC 自动分层建项 (.ap)、跨版本降级及 HslCommunication 在线联调"
+                           FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
+            </StackPanel>
+
+            <Border Grid.Column="1" Background="#E2E8F0" CornerRadius="8" Padding="3" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="ToolTabOpenness" GroupName="ToolSubNav" Style="{StaticResource SegmentedPillRadio}"
+                                 IsChecked="True" Content="生成博途项目 (.ap)" Checked="ToolSubNav_Checked"/>
+                    <RadioButton x:Name="ToolTabDowngrade" GroupName="ToolSubNav" Style="{StaticResource SegmentedPillRadio}"
+                                 Content="跨版本降级" Checked="ToolSubNav_Checked"/>
+                    <RadioButton x:Name="ToolTabOnline" GroupName="ToolSubNav" Style="{StaticResource SegmentedPillRadio}"
+                                 Content="S7-1200 在线联调" Checked="ToolSubNav_Checked"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- 子面板 A：TIA Openness 自动新建多 PLC 分层工程 -->
+        <Border Grid.Row="2" x:Name="SubPanelOpenness" Style="{StaticResource SurfaceCard}" Visibility="Visible">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Border Grid.Row="0" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="14,9">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="LblOpennessGroupStatus" Grid.Column="0" Text="正在检测本机博途环境..." FontSize="12.8" FontWeight="SemiBold" Foreground="#1E40AF" VerticalAlignment="Center"/>
+                        <Button Grid.Column="1" Content="配置权限与免弹窗白名单" Style="{StaticResource PrimaryButton}" Height="30" Click="BtnAutoSetupOpennessPerm_Click"/>
+                    </Grid>
+                </Border>
+
+                <Grid Grid.Row="2">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="8"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="博途工程 (.ap) 持久化输出目录（自动记忆，下次无需重选）" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                        <TextBox x:Name="TxtTiaOutputDir" Style="{StaticResource ModernTextBox}" Height="32" TextChanged="TxtTiaOutputDir_TextChanged"/>
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="选择目录..." Style="{StaticResource SecondaryButton}" Height="32" VerticalAlignment="Bottom" Click="BtnBrowseTiaOutputDir_Click"/>
+                    <Button Grid.Column="4" Content="打开目录" Style="{StaticResource SecondaryButton}" Height="32" VerticalAlignment="Bottom" Click="BtnOpenTiaOutputDir_Click"/>
+                </Grid>
+
+                <Grid Grid.Row="4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="310"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="*"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Text="选择本机博途版本" Style="{StaticResource FieldLabel}" Margin="0,0,0,3"/>
+                        <ComboBox x:Name="CmbInstalledPortals" Style="{StaticResource ModernComboBox}" Height="32" DisplayMemberPath="DisplayText"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
+                        <Button x:Name="BtnCreateTiaAp" Content="新建多 PLC 分层项目 (.ap)" Style="{StaticResource PrimaryButton}" Height="32" Margin="0,0,8,0" Click="BtnCreateNewTiaApProject_Click"/>
+                        <Button x:Name="BtnInjectTia" Content="同步全部 PLC 至已打开博途" Style="{StaticResource SecondaryButton}" Height="32" Margin="0,0,8,0" Click="BtnInjectToTia_Click"/>
+                        <Button Content="从博途导出块 (XML)" Style="{StaticResource SecondaryButton}" Height="32" Click="BtnExportFromRunningTia_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <Border Grid.Row="6" Background="#0F172A" CornerRadius="8" Padding="14">
+                    <TextBox x:Name="TxtOpennessLog" IsReadOnly="True" Background="Transparent" Foreground="#A7F3D0"
+                             BorderThickness="0" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12.3"
+                             VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 子面板 B：跨版本降级转换器 -->
+        <Border Grid.Row="2" x:Name="SubPanelDowngrade" Style="{StaticResource SurfaceCard}" Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="14"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="14"/>
+                        <ColumnDefinition Width="140"/>
+                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="高版本博途导出的源 XML 目录 (V21 → V16~V20)" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="TxtDowngradeSrcDir" Style="{StaticResource ModernTextBox}"/>
+                    </StackPanel>
+                    <Button Grid.Column="2" Content="浏览目录..." Style="{StaticResource SecondaryButton}" VerticalAlignment="Bottom" Click="BtnBrowseDowngradeSrc_Click"/>
+
+                    <StackPanel Grid.Column="4">
+                        <TextBlock Text="降级目标版本" Style="{StaticResource FieldLabel}"/>
+                        <ComboBox x:Name="CmbDowngradeTargetVer" Style="{StaticResource ModernComboBox}" SelectedIndex="1">
+                            <ComboBoxItem Content="V16"/>
+                            <ComboBoxItem Content="V17"/>
+                            <ComboBoxItem Content="V18"/>
+                            <ComboBoxItem Content="V19"/>
+                            <ComboBoxItem Content="V20"/>
+                        </ComboBox>
+                    </StackPanel>
+
+                    <Button Grid.Column="6" Content="执行降版本转换" Style="{StaticResource PrimaryButton}" VerticalAlignment="Bottom" Click="BtnRunDowngrade_Click"/>
+                </Grid>
+
+                <Border Grid.Row="2" Background="#0F172A" CornerRadius="8" Padding="14">
+                    <TextBox x:Name="TxtDowngradeLog" IsReadOnly="True" Background="Transparent" Foreground="#A7F3D0"
+                             BorderThickness="0" FontFamily="Consolas, Microsoft YaHei UI" FontSize="12.3"
+                             VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 子面板 C：HslCommunication S7-1200 在线联调台 -->
+        <Border Grid.Row="2" x:Name="SubPanelOnline" Style="{StaticResource SurfaceCard}" Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="12"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="PLC：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
+                        <ComboBox x:Name="CmbOnlinePlc" Style="{StaticResource ModernComboBox}" Width="165" DisplayMemberPath="ProjectName"
+                                  Margin="0,0,10,0" SelectionChanged="CmbOnlinePlc_SelectionChanged"/>
+                        <TextBlock Text="IP：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,4,0"/>
+                        <TextBox x:Name="TxtPlcIp" Style="{StaticResource ModernTextBox}" Width="124" Text="192.168.0.10" Margin="0,0,8,0"/>
+                        <Button x:Name="BtnConnectPlc" Content="连接" Style="{StaticResource PrimaryButton}" Padding="12,0" Margin="0,0,6,0" Click="BtnConnectPlc_Click"/>
+                        <Button Content="断开" Style="{StaticResource SecondaryButton}" Padding="10,0" Margin="0,0,6,0" Click="BtnDisconnectPlc_Click"/>
+                        <Button Content="刷新" Style="{StaticResource SecondaryButton}" Padding="10,0" Margin="0,0,10,0" Click="BtnRefreshLiveState_Click"/>
+                        <TextBlock x:Name="LblPlcConnState" Text="● 未连接" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" FontSize="12"/>
+                    </StackPanel>
+
+                    <Button Grid.Column="1" Content="导出 C# 上位机类 (.cs)" Style="{StaticResource SoftAccentButton}" Click="BtnExportCSharpSdk_Click"/>
+                </Grid>
+
+                <DataGrid Grid.Row="2" x:Name="GridOnlineActuators" Style="{StaticResource ModernDataGrid}" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="工位模块" Binding="{Binding AddressInfo.SubDeviceName}" Width="120"/>
+                        <DataGridTextColumn Header="设备名称" Binding="{Binding AddressInfo.ActuatorName}" Width="116"/>
+                        <DataGridTextColumn Header="控制结构体" Binding="{Binding AddressInfo.UdtName}" Width="124"/>
+                        <DataGridTextColumn Header="隔离控制块与起始偏移" Binding="{Binding AddressInfo.TiaStartAddress}" Width="222">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridCheckBoxColumn Header="原位" Binding="{Binding AtHome}" Width="54"/>
+                        <DataGridCheckBoxColumn Header="动位" Binding="{Binding AtWork}" Width="54"/>
+                        <DataGridCheckBoxColumn Header="故障" Binding="{Binding HasError}" Width="50"/>
+                        <DataGridTextColumn Header="当前值" Binding="{Binding CurrentValueText}" Width="66"/>
+                        <DataGridTemplateColumn Header="在线手动点动控制" MinWidth="195" Width="*">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button Content="点动启动" Style="{StaticResource SoftAccentButton}" Height="26" Padding="10,0" FontSize="11.5" Margin="0,0,8,0" Click="BtnOnlineWork_Click"/>
+                                        <Button Content="点动原位" Style="{StaticResource SecondaryButton}" Height="26" Padding="10,0" FontSize="11.5" Click="BtnOnlineHome_Click"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <Border Grid.Row="4" Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="12,8">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <TextBlock Text="Modbus TCP 连通性快测：" FontWeight="SemiBold" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                        <TextBlock Text="IP" VerticalAlignment="Center" Foreground="#64748B" Margin="0,0,6,0" FontSize="12"/>
+                        <TextBox x:Name="TxtMbTestIp" Style="{StaticResource ModernTextBox}" Height="29" Width="120" Text="127.0.0.1" Margin="0,0,10,0"/>
+                        <TextBlock Text="端口" VerticalAlignment="Center" Foreground="#64748B" Margin="0,0,6,0" FontSize="12"/>
+                        <TextBox x:Name="TxtMbTestPort" Style="{StaticResource ModernTextBox}" Height="29" Width="76" Text="502" Margin="0,0,10,0"/>
+                        <TextBlock Text="起始地址" VerticalAlignment="Center" Foreground="#64748B" Margin="0,0,6,0" FontSize="12"/>
+                        <TextBox x:Name="TxtMbTestAddr" Style="{StaticResource ModernTextBox}" Height="29" Width="72" Text="0" Margin="0,0,12,0"/>
+                        <Button Content="读取前 4 字测试" Style="{StaticResource SecondaryButton}" Height="29" Click="BtnTestModbusTcp_Click"/>
+                        <TextBlock x:Name="LblMbTestResult" Text="   待测试" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" FontSize="12"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

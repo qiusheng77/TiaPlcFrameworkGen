@@ -18,7 +18,8 @@ namespace TiaPlcGen.Core.Services
     /// </summary>
     public static class QuickIoAllocator
     {
-        private static readonly Regex IdentifierRegex = new Regex(@"^[A-Za-z_][A-Za-z0-9_]*$");
+        private static readonly Regex IdentifierRegex = new Regex(@"^[A-Za-z_][A-Za-z0-9_]*$", RegexOptions.Compiled);
+        private static readonly Regex NonIdentCharRegex = new Regex(@"[^A-Za-z0-9_]", RegexOptions.Compiled);
 
         /// <summary>
         /// 自动规范化当前 PLC 下所有工位模块隔离 DB_IO_StXX 中的信号字段名（保证唯一且语义清晰，不涉及实际物理 %I/%Q 地址）
@@ -320,7 +321,7 @@ namespace TiaPlcGen.Core.Services
         public static string SanitizeIdentifier(string raw)
         {
             if (string.IsNullOrWhiteSpace(raw)) return "Item";
-            var clean = Regex.Replace(raw.Trim(), @"[^A-Za-z0-9_]", "_");
+            var clean = NonIdentCharRegex.Replace(raw.Trim(), "_");
             if (string.IsNullOrEmpty(clean) || char.IsDigit(clean[0]))
                 clean = "S_" + clean;
             return clean;

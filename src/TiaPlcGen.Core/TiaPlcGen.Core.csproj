@@ -45,11 +45,18 @@
       <Link>Properties\SharedAssemblyInfo.cs</Link>
     </Compile>
     <Compile Include="Models\AppBranding.cs" />
+    <Compile Include="Models\CommSuiteConfig.cs" />
     <Compile Include="Models\ProjectConfig.cs" />
     <Compile Include="Models\TemplateManifest.cs" />
+    <Compile Include="Services\SolutionFactory.cs" />
     <Compile Include="Services\QuickIoAllocator.cs" />
     <Compile Include="Services\S7DbOffsetCalculator.cs" />
     <Compile Include="Services\TemplateRepository.cs" />
+    <Compile Include="Generators\TiaFolderLayout.cs" />
+    <Compile Include="Generators\Scl\SclSystemGenerator.cs" />
+    <Compile Include="Generators\Scl\SclStationGenerator.cs" />
+    <Compile Include="Generators\Scl\SclCentralCtrlGenerator.cs" />
+    <Compile Include="Generators\Scl\SclCommunicationGenerator.cs" />
     <Compile Include="Generators\SclFrameworkGenerator.cs" />
     <Compile Include="Generators\SimaticMlLadGenerator.cs" />
     <Compile Include="Generators\SimaticMlDowngrader.cs" />

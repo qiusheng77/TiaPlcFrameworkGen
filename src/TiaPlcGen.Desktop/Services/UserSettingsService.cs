@@ -1,13 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
+using System.Windows.Threading;
 using Newtonsoft.Json;
 
 namespace TiaPlcGen.Desktop.Services
 {
     /// <summary>
-    /// 持久化用户路径与偏好设置（自动保存到程序同级 user_settings.json，若目录只读则回退至 AppData）
-    /// 彻底解决“每次保存配置或生成博途工程都要重选路径、记不住路径”的问题！
+    /// 持久化用户路径、最近工程列表与偏好设置（自动保存到程序同级 user_settings.json，支持防抖写盘避免输入卡顿）
     /// </summary>
     public class UserSettings
     {
@@ -16,11 +18,14 @@ namespace TiaPlcGen.Desktop.Services
         public string LastTiaProjectDir { get; set; } = string.Empty;
         public string LastExportBundleDir { get; set; } = string.Empty;
         public string LastDowngradeSrcDir { get; set; } = string.Empty;
+        public List<string> RecentProjectFiles { get; set; } = new List<string>();
     }
 
     public static class UserSettingsService
     {
         private static string _resolvedFilePath;
+        private static DispatcherTimer _debounceTimer;
+        private static UserSettings _pendingSettings;
 
         public static string SettingsFilePath
         {
@@ -30,7 +35,6 @@ namespace TiaPlcGen.Desktop.Services
                 string portablePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "user_settings.json");
                 try
                 {
-                    // 检测程序目录是否可写（绿色免安装版优先同级目录便携保存）
                     string probe = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, ".write_probe");
                     File.WriteAllText(probe, "ok");
                     File.Delete(probe);
@@ -53,14 +57,25 @@ namespace TiaPlcGen.Desktop.Services
                 if (File.Exists(SettingsFilePath))
                 {
                     var obj = JsonConvert.DeserializeObject<UserSettings>(File.ReadAllText(SettingsFilePath, Encoding.UTF8));
-                    if (obj != null) return obj;
+                    if (obj != null)
+                    {
+                        if (obj.RecentProjectFiles == null) obj.RecentProjectFiles = new List<string>();
+                        return obj;
+                    }
                 }
             }
-            catch
-            {
-                // 损坏配置时使用默认空设置
-            }
+            catch { }
             return new UserSettings();
+        }
+
+        public static void RecordRecentProject(UserSettings settings, string filePath)
+        {
+            if (settings == null || string.IsNullOrWhiteSpace(filePath)) return;
+            if (settings.RecentProjectFiles == null) settings.RecentProjectFiles = new List<string>();
+            settings.RecentProjectFiles.RemoveAll(p => string.Equals(p, filePath, StringComparison.OrdinalIgnoreCase));
+            settings.RecentProjectFiles.Insert(0, filePath);
+            if (settings.RecentProjectFiles.Count > 6)
+                settings.RecentProjectFiles = settings.RecentProjectFiles.Take(6).ToList();
         }
 
         public static void Save(UserSettings settings)
@@ -72,15 +87,35 @@ namespace TiaPlcGen.Desktop.Services
                 if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
                 File.WriteAllText(SettingsFilePath, JsonConvert.SerializeObject(settings, Formatting.Indented), new UTF8Encoding(false));
             }
-            catch
+            catch { }
+        }
+
+        /// <summary>防抖延迟保存（400ms 合并高频输入框修改，彻底消除打字同步写硬盘卡顿）</summary>
+        public static void SaveDeferred(UserSettings settings)
+        {
+            _pendingSettings = settings;
+            if (_debounceTimer == null)
             {
-                // 忽略极端磁盘写入异常
+                _debounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+                _debounceTimer.Tick += (s, e) =>
+                {
+                    _debounceTimer.Stop();
+                    if (_pendingSettings != null) Save(_pendingSettings);
+                };
+            }
+            _debounceTimer.Stop();
+            _debounceTimer.Start();
+        }
+
+        public static void FlushPendingSave()
+        {
+            if (_debounceTimer != null && _debounceTimer.IsEnabled)
+            {
+                _debounceTimer.Stop();
+                if (_pendingSettings != null) Save(_pendingSettings);
             }
         }
 
-        /// <summary>
-        /// 弹出带默认记忆路径的目录选择框，确认后立即持久化保存路径
-        /// </summary>
         public static string PickFolder(string description, string currentPath)
         {
             using (var dlg = new System.Windows.Forms.FolderBrowserDialog())
