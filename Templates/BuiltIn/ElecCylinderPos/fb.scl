@@ -1,0 +1,54 @@
+FUNCTION_BLOCK "FB_ElecCylinder_Pos"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_pend : Bool;
+      i_hend : Bool;
+      i_alm : Bool;
+      i_actPosRaw : DInt;        // 0.01mm 单位
+   END_VAR
+   VAR_OUTPUT 
+      o_svon : Bool;
+      o_home : Bool;
+      o_cstr : Bool;
+      o_tarPosRaw : DInt;
+      o_pushForcePct : Int;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotionTelCtrl";
+   END_VAR
+   VAR 
+      instTimeout {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #i_reset AND NOT #i_alm THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_alm THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 1;
+   END_IF;
+
+   #o_svon := #iq_ctrl.cmdPowerOn AND #i_interlockOk AND NOT #iq_ctrl.error;
+   #o_home := #o_svon AND #iq_ctrl.cmdHome AND NOT #iq_ctrl.cmdStop;
+   #o_cstr := #o_svon AND #i_hend AND #iq_ctrl.cmdMoveAbs AND NOT #iq_ctrl.cmdStop;
+   #o_tarPosRaw := REAL_TO_DINT(#iq_ctrl.targetPos * 100.0);
+   #o_pushForcePct := REAL_TO_INT(#iq_ctrl.torqueLimitPct);
+
+   #instTimeout(IN := (#o_home AND NOT #i_hend) OR (#o_cstr AND NOT #i_pend), PT := T#10S);
+   IF #instTimeout.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 901;
+   END_IF;
+
+   #iq_ctrl.actPos := DINT_TO_REAL(#i_actPosRaw) / 100.0;
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #iq_ctrl.error;
+   #iq_ctrl.isEnabled := #o_svon;
+   #iq_ctrl.isHomed := #i_hend;
+   #iq_ctrl.inPosition := #i_pend;
+   #iq_ctrl.isBusy := (#o_home AND NOT #i_hend) OR (#o_cstr AND NOT #i_pend);
+END_FUNCTION_BLOCK

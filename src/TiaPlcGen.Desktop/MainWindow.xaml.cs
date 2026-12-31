@@ -1,8 +1,10 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using Path = System.IO.Path;
@@ -111,9 +113,62 @@ namespace TiaPlcGen.Desktop
             string modeShort = plc.GenerationMode == CodeGenMode.AllScl ? "全套 SCL"
                              : plc.GenerationMode == CodeGenMode.HybridSclLad ? "混合 SCL+LAD" : "全套 LAD";
 
-            LblSidebarProjName.Text = _ws.Solution.SolutionName;
+            string dirtyMark = _ws.HasUnsavedChanges ? " *" : string.Empty;
+            LblSidebarProjName.Text = _ws.Solution.SolutionName + dirtyMark;
             LblSidebarTargetBadge.Text = $"TIA {plc.TargetTiaVersion} · {modeShort} · {_ws.Solution.Plcs.Count} 台 PLC";
             LblSidebarIoSummary.Text = $"当前: {plc.ProjectName} · {plc.SubDevices.Count}工位 · {plc.SubDevices.Sum(s => s.Actuators.Count)}设备";
+            Title = $"{_ws.Solution.SolutionName}{dirtyMark} - {AppBranding.WindowTitle}";
+            ViewModeling?.RefreshUndoRedoButtons();
+        }
+
+        private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+        {
+            if (!_ws.HasActiveProject) return;
+            bool ctrl = (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control;
+            if (!ctrl) return;
+
+            if (e.Key == Key.S)
+            {
+                e.Handled = true;
+                BtnSaveProject_Click(this, new RoutedEventArgs());
+                return;
+            }
+
+            // 焦点不在输入框内时，Ctrl+Z / Ctrl+Y 执行全局架构多步撤销与重做
+            if (!(Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase))
+            {
+                if (e.Key == Key.Z && _ws.CanUndo)
+                {
+                    e.Handled = true;
+                    _ws.Undo();
+                }
+                else if (e.Key == Key.Y && _ws.CanRedo)
+                {
+                    e.Handled = true;
+                    _ws.Redo();
+                }
+            }
+        }
+
+        private void Window_Closing(object sender, CancelEventArgs e)
+        {
+            if (_ws.HasActiveProject && _ws.HasUnsavedChanges)
+            {
+                var res = MessageBox.Show(this,
+                    $"工程「{_ws.Solution.SolutionName}」尚有未保存的修改，是否在退出前保存？",
+                    "未保存更改提醒",
+                    MessageBoxButton.YesNoCancel,
+                    MessageBoxImage.Question);
+                if (res == MessageBoxResult.Cancel)
+                {
+                    e.Cancel = true;
+                    return;
+                }
+                if (res == MessageBoxResult.Yes)
+                {
+                    BtnSaveProject_Click(this, new RoutedEventArgs());
+                }
+            }
         }
 
         private void UpdateSavedPathIndicator()
@@ -311,15 +366,18 @@ namespace TiaPlcGen.Desktop
             ViewModeling.ShowPlcCommSuiteTab();
             CaptureCurrent("03_plc_comm_suite.png");
 
-            // 4. 三栏分层模板库视图（8 大工业分层、38 套模板、块级 SCL/LAD 切换）
+            // 4. 三栏分层模板库视图（9 大工业分层、50 套标准块含运动控制报文与机器人）
             NavTemplates.IsChecked = true;
-            ViewTemplates.SelectCategory("阀门与过程控制");
+            ViewTemplates.SelectCategory("运动控制报文与机器人");
             CaptureCurrent("04_layered_templates.png");
 
-            // 5. 分层代码预览（集中报警/手自动总控 DB_CentralCtrl）
+            // 5. 分层代码预览（集中总控 DB100 + 断电保持 DB150）
             NavCodePreview.IsChecked = true;
             ViewCodePreview.RefreshOnActivated("55_CentralCtrl.scl");
             CaptureCurrent("05_central_db_code.png");
+
+            ViewCodePreview.RefreshOnActivated("56_ParamRetain.scl");
+            CaptureCurrent("06_retain_param_code.png");
         }
 
         protected override void OnClosed(EventArgs e)

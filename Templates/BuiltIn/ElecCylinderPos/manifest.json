@@ -1,0 +1,43 @@
+{
+  "Id": "ElecCylinderPos",
+  "Name": "电缸/一体化伺服 · 坐标与推力定位 (FB_ElecCylinder_Pos)",
+  "Category": "运动控制报文与机器人",
+  "Description": "兼容 IAI / SMC / 雷赛 / 汇川电缸的通用坐标+推力压装定位块：支持点位编号模式或直接坐标+速度+推力百分比下发、到位 PEnd 确认及定位超时诊断。",
+  "SupportedMethods": [ "直接坐标+推力压装控制", "点位号快速切换", "回原(Home)与使能(SVON)", "到位PEnd/压装区Zone确认", "定位超时与报警复位" ],
+  "FbName": "FB_ElecCylinder_Pos",
+  "UdtName": "typeMotionTelCtrl",
+  "NonOptimizedByteSize": 32,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.5", "CmdManualHomeBit": "0.2", "StatusHomeBit": "2.3", "StatusWorkBit": "2.4", "StatusErrorBit": "2.2", "ValueByteOffset": 20, "ValueDataType": "Real" },
+  "DiSlots": [
+    { "Role": "pendIn", "DisplayName": "电缸定位到位(PEND)", "Suffix": "PEnd", "DataType": "Bool" },
+    { "Role": "hendIn", "DisplayName": "电缸回原完成(HEND)", "Suffix": "HEnd", "DataType": "Bool" },
+    { "Role": "almIn", "DisplayName": "电缸报警信号(ALM)", "Suffix": "Alm", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "svonOut", "DisplayName": "电缸伺服使能(SON)", "Suffix": "Svon", "DataType": "Bool" },
+    { "Role": "homeOut", "DisplayName": "电缸回原触发(HOME)", "Suffix": "Home", "DataType": "Bool" },
+    { "Role": "cstrOut", "DisplayName": "电缸定位启动(CSTR)", "Suffix": "Cstr", "DataType": "Bool" }
+  ],
+  "AiSlots": [
+    { "Role": "actPosRaw", "DisplayName": "电缸当前位置(0.01mm)", "Suffix": "ActPos", "DataType": "DInt" }
+  ],
+  "AoSlots": [
+    { "Role": "tarPosRaw", "DisplayName": "电缸目标位置(0.01mm)", "Suffix": "TarPos", "DataType": "DInt" },
+    { "Role": "pushForcePct", "DisplayName": "电缸推力限幅(%)", "Suffix": "PushPct", "DataType": "Int" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_pend", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "pendIn" },
+    { "PinName": "i_hend", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "hendIn" },
+    { "PinName": "i_alm", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "almIn" },
+    { "PinName": "i_actPosRaw", "Section": "Input", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "actPosRaw" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotionTelCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_svon", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "svonOut" },
+    { "PinName": "o_home", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "homeOut" },
+    { "PinName": "o_cstr", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "cstrOut" },
+    { "PinName": "o_tarPosRaw", "Section": "Output", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "tarPosRaw" },
+    { "PinName": "o_pushForcePct", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "pushForcePct" }
+  ]
+}

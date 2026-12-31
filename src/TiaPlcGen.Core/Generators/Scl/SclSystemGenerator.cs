@@ -148,7 +148,8 @@ BEGIN
                 sb.AppendLine($"      \"{TiaFolderLayout.MapInFcName(sub)}\"();");
             sb.AppendLine(@"   END_REGION
 
-   REGION 02_集中控制同步与系统模式
+   REGION 02_集中控制同步、断电保持参数应用与系统模式
+      ""FC_Param_Apply""();
       ""FC_Central_PreSync""();
       ""DB_Inst_SysMode""(iq_sys := ""DB_Sys"".sys);
    END_REGION

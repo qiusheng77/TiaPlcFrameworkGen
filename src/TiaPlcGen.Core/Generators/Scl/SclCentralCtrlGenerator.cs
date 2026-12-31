@@ -112,6 +112,22 @@ NON_RETAIN
                         sb.AppendLine($"            {sym}_Clear : Bool;  // [{act.Name}] 消音/统计清零");
                         mCnt += 2;
                     }
+                    else if (string.Equals(udt, "typeMotionTelCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"            {sym}_PowerOn : Bool; // [{act.Name}] 驱动上使能");
+                        sb.AppendLine($"            {sym}_Home : Bool;    // [{act.Name}] 主动回原点");
+                        sb.AppendLine($"            {sym}_JogFwd : Bool;  // [{act.Name}] 正向点动");
+                        sb.AppendLine($"            {sym}_JogRev : Bool;  // [{act.Name}] 反向点动");
+                        sb.AppendLine($"            {sym}_MoveAbs : Bool; // [{act.Name}] 绝对定位触发");
+                        mCnt += 5;
+                    }
+                    else if (string.Equals(udt, "typeRobotCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"            {sym}_Enable : Bool;  // [{act.Name}] 机器人远程使能");
+                        sb.AppendLine($"            {sym}_Start : Bool;   // [{act.Name}] 下发当前任务");
+                        sb.AppendLine($"            {sym}_SafeHome : Bool;// [{act.Name}] 回安全原点");
+                        mCnt += 3;
+                    }
                 }
                 if (mCnt == 0) sb.AppendLine("            reserved : Bool;");
                 sb.AppendLine("         END_STRUCT;");
@@ -223,6 +239,22 @@ BEGIN
                     {
                         sb.AppendLine($"         IF \"DB_CentralCtrl\".Manual.{p}.{sym}_Trig THEN \"{hmiDb}\".{sym}.cmdTrigger := TRUE; \"DB_CentralCtrl\".Manual.{p}.{sym}_Trig := FALSE; END_IF;");
                         sb.AppendLine($"         IF \"DB_CentralCtrl\".Manual.{p}.{sym}_Clear THEN \"{hmiDb}\".{sym}.cmdMuteOrClear := TRUE; \"DB_CentralCtrl\".Manual.{p}.{sym}_Clear := FALSE; END_IF;");
+                        anyManualLine = true;
+                    }
+                    else if (string.Equals(udt, "typeMotionTelCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdPowerOn := \"DB_CentralCtrl\".Manual.{p}.{sym}_PowerOn;");
+                        sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdHome := \"DB_CentralCtrl\".Manual.{p}.{sym}_Home;");
+                        sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdJogFwd := \"DB_CentralCtrl\".Manual.{p}.{sym}_JogFwd;");
+                        sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdJogRev := \"DB_CentralCtrl\".Manual.{p}.{sym}_JogRev;");
+                        sb.AppendLine($"         IF \"DB_CentralCtrl\".Manual.{p}.{sym}_MoveAbs THEN \"{hmiDb}\".{sym}.cmdMoveAbs := TRUE; \"DB_CentralCtrl\".Manual.{p}.{sym}_MoveAbs := FALSE; END_IF;");
+                        anyManualLine = true;
+                    }
+                    else if (string.Equals(udt, "typeRobotCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdEnable := \"DB_CentralCtrl\".Manual.{p}.{sym}_Enable;");
+                        sb.AppendLine($"         IF \"DB_CentralCtrl\".Manual.{p}.{sym}_Start THEN \"{hmiDb}\".{sym}.cmdStartTask := TRUE; \"DB_CentralCtrl\".Manual.{p}.{sym}_Start := FALSE; END_IF;");
+                        sb.AppendLine($"         IF \"DB_CentralCtrl\".Manual.{p}.{sym}_SafeHome THEN \"{hmiDb}\".{sym}.cmdGoSafeHome := TRUE; \"DB_CentralCtrl\".Manual.{p}.{sym}_SafeHome := FALSE; END_IF;");
                         anyManualLine = true;
                     }
                 }

@@ -1,0 +1,53 @@
+FUNCTION_BLOCK "FB_Drive_Tel352"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_zsw1 : Word;
+      i_nist : Int;
+      i_iact : Int;
+      i_mact : Int;
+      i_warnCode : Int;
+      i_faultCode : Int;
+      i_refSpeed : Real := 1500.0;
+      i_refTorque : Real := 10.0;
+   END_VAR
+   VAR_OUTPUT 
+      o_stw1 : Word;
+      o_nsoll : Int;
+      o_pzd3 : Word;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotionTelCtrl";
+   END_VAR
+   VAR 
+      tempFault : Bool;
+      tempRun : Bool;
+      tempRatio : Real;
+   END_VAR
+BEGIN
+   #tempFault := ((#i_zsw1 AND 16#0008) <> 16#0000) OR (#i_faultCode <> 0);
+   #iq_ctrl.error := #tempFault;
+   #iq_ctrl.warnActive := ((#i_zsw1 AND 16#0080) <> 16#0000) OR (#i_warnCode <> 0);
+   #iq_ctrl.errorCode := #i_faultCode;
+
+   #tempRun := #i_interlockOk AND NOT #tempFault AND (#iq_ctrl.cmdPowerOn OR #iq_ctrl.cmdJogFwd OR #iq_ctrl.cmdJogRev) AND NOT #iq_ctrl.cmdStop;
+   #o_stw1 := SEL(G := #tempRun, IN0 := WORD#16#047E, IN1 := WORD#16#047F);
+   IF #i_reset THEN #o_stw1 := #o_stw1 OR 16#0080; END_IF;
+
+   #tempRatio := SEL(G := (#i_refSpeed > 0.001), IN0 := 0.0, IN1 := #iq_ctrl.targetVel / #i_refSpeed);
+   IF #iq_ctrl.cmdJogRev THEN #tempRatio := -ABS(#tempRatio); END_IF;
+   IF #tempRatio > 1.0 THEN #tempRatio := 1.0; END_IF;
+   IF #tempRatio < -1.0 THEN #tempRatio := -1.0; END_IF;
+
+   #o_nsoll := SEL(G := #tempRun, IN0 := 0, IN1 := REAL_TO_INT(#tempRatio * 16384.0));
+   #o_pzd3 := 16#0000;
+
+   #iq_ctrl.actVel := (INT_TO_REAL(#i_nist) / 16384.0) * #i_refSpeed;
+   #iq_ctrl.actTorqueOrCur := (INT_TO_REAL(#i_mact) / 16384.0) * #i_refTorque;
+   #iq_ctrl.actPos := (INT_TO_REAL(#i_iact) / 16384.0) * 100.0; // 实际电流百分比
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #tempFault;
+   #iq_ctrl.isEnabled := (#i_zsw1 AND 16#0004) <> 16#0000;
+   #iq_ctrl.isBusy := #iq_ctrl.isEnabled;
+END_FUNCTION_BLOCK

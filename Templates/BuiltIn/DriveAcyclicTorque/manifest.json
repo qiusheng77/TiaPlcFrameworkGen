@@ -1,0 +1,27 @@
+{
+  "Id": "DriveAcyclicTorque",
+  "Name": "非周期参数报文 · 动态转矩限幅 (FB_Drive_AcyclicParam)",
+  "Category": "运动控制报文与机器人",
+  "Description": "基于 PROFIdrive 47 号非周期参数通道的状态机封装：供伺服压装、定扭旋盖等场景在线动态修改驱动器转矩限幅参数或触发参数读写，带超时重试与完成标志。",
+  "SupportedMethods": [ "47号通道非周期参数状态机", "在线动态修改力矩/推力限幅", "读写超时诊断与防重入", "兼容 S7-1200/1500" ],
+  "FbName": "FB_Drive_AcyclicParam",
+  "UdtName": "typeProcessCtrl",
+  "NonOptimizedByteSize": 20,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.2", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [
+    { "Role": "wrReqOut", "DisplayName": "触发非周期写请求", "Suffix": "WrReq", "DataType": "Bool" }
+  ],
+  "AiSlots": [],
+  "AoSlots": [
+    { "Role": "torqueRawOut", "DisplayName": "转矩限幅标定字(0..16384)", "Suffix": "TrqLim", "DataType": "Int" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_driveHwId", "Section": "Input", "DataType": "Word", "BindKind": "Constant", "SourceKey": "16#0100" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeProcessCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_wrReq", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "wrReqOut" },
+    { "PinName": "o_torqueRaw", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "torqueRawOut" }
+  ]
+}

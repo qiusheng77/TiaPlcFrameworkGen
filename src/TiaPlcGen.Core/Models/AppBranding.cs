@@ -6,9 +6,10 @@ namespace TiaPlcGen.Core.Models
     public static class AppBranding
     {
         public const string ProductName = "TIA Studio";
-        public const string Version = "v0.0.4";
-        public const string VersionNumber = "0.0.3.0";
+        public const string Version = "v0.1.0";
+        public const string VersionNumber = "0.1.0.0";
         public const string SupportTag = "技术支持-联系QQ:1569491335-齐";
-        public const string FullHeaderTitle = "TIA Studio v0.0.3 · 西门子博途 S7-1200 框架生成器 | 技术支持-联系QQ:1569491335-齐";
+        public const string WindowTitle = "TIA Studio v0.1.0 · 西门子博途 S7-1200/1500 框架生成器 | 技术支持-联系QQ:1569491335-齐";
+        public const string FullHeaderTitle = WindowTitle;
     }
 }

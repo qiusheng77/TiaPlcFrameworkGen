@@ -33,6 +33,32 @@ namespace TiaPlcGen.Core.Generators
         private static readonly Regex SclDeclRegex = new Regex(@"^""?([A-Za-z0-9_]+)""?\s*:\s*""?([A-Za-z0-9_]+)""?", RegexOptions.Compiled);
 
         /// <summary>
+        /// 判断该模板是否属于开关逻辑类（支持 1:1 全功能原生 LAD 梯形图含 TON 超时与互锁）；
+        /// 复杂多字报文解析/数学算法/通讯块建议保持 SCL 算法核 + 工位层 LAD 调用方框，避免语义损耗。
+        /// </summary>
+        public static bool IsFullNativeLadEligible(ActuatorTemplate tpl)
+        {
+            if (tpl == null) return false;
+            if (!string.IsNullOrWhiteSpace(tpl.FbLadXmlContent)) return true;
+            if (tpl.IsCommProtocol) return false;
+            string cat = tpl.Category ?? string.Empty;
+            if (cat.Contains("通讯") || cat.Contains("报文") || cat.Contains("LGF")) return false;
+            string id = tpl.Id ?? string.Empty;
+            if (id.IndexOf("Pid", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                id.IndexOf("Analog", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                id.IndexOf("Vfd", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                id.IndexOf("Servo", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                id.IndexOf("HighSpeed", StringComparison.OrdinalIgnoreCase) >= 0)
+                return false;
+            return true;
+        }
+
+        public static string GetLadCapabilityLabel(ActuatorTemplate tpl)
+            => IsFullNativeLadEligible(tpl)
+                ? "原生 1:1 全功能 LAD（含 TON 超时定时器与安全互锁）"
+                : "SCL 报文/算法核 + 原生 LAD 外层调用方框（推荐）";
+
+        /// <summary>
         /// 获取指定模板的原生 LAD 梯形图 SimaticML XML（优先用模板自带 fb_lad.xml，否则自动合成合规 LAD XML）
         /// </summary>
         public static string GetOrSynthesizeBlockLadXml(ActuatorTemplate tpl, TiaVersion targetVersion)
@@ -66,11 +92,12 @@ namespace TiaPlcGen.Core.Generators
             AppendInterfaceSection(sb, "Output", outputs);
             AppendInterfaceSection(sb, "InOut", inOuts);
 
-            // Static 保持标志供梯形图启保停 / 互锁 / 内部使能网络使用
+            // Static 保持标志与标准 IEC TON 超时定时器（用于 1:1 真实动作超时监控与互锁保持）
             sb.AppendLine("          <Section Name=\"Static\">");
             sb.AppendLine("            <Member Name=\"statRunLatch\" Datatype=\"Bool\" />");
             sb.AppendLine("            <Member Name=\"statErrorLatch\" Datatype=\"Bool\" />");
             sb.AppendLine("            <Member Name=\"statReadyFlag\" Datatype=\"Bool\" />");
+            sb.AppendLine("            <Member Name=\"instTimeout\" Datatype=\"TON_TIME\" Version=\"1.0\" />");
             sb.AppendLine("          </Section>");
             sb.AppendLine("          <Section Name=\"Temp\" />");
             sb.AppendLine("          <Section Name=\"Constant\" />");
@@ -90,6 +117,7 @@ namespace TiaPlcGen.Core.Generators
             var pinInterlock = FindPin(inputs, "Bool", "interlock", "estop", "safe", "ok", "ready");
             var pinReset = FindPin(inputs, "Bool", "reset", "rst");
             var pinFault = FindPin(inputs, "Bool", "fault", "alarm", "err", "overtemp", "ng");
+            var pinFeedback = FindPin(inputs, "Bool", "work", "fbk", "vac", "clamp", "open", "inpos", "sensor");
             var hmiInOut = inOuts.FirstOrDefault();
 
             int netIdx = 1;
@@ -160,6 +188,19 @@ namespace TiaPlcGen.Core.Generators
                 AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 输出驱动 {outPin.Name}", $"带安全互锁与故障保护的标准梯形图输出控制 ({outPin.Name})", flgOut);
             }
 
+            // 若为带反馈传感器的开关执行块，追加真实 IEC TON_TIME 动作超时监控程序段！
+            if (IsFullNativeLadEligible(tpl) && boolOutputs.Count > 0 && pinFeedback != null)
+            {
+                string flgTon = BuildTonTimeoutToSCoilFlgNet(
+                    profile.FlgNetNs,
+                    boolOutputs[0].Name,
+                    pinFeedback.Name,
+                    "instTimeout",
+                    "T#5S",
+                    new[] { "statErrorLatch" });
+                AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 动作到位超时监控 (TON)", $"输出 #{boolOutputs[0].Name} 激活但 #{pinFeedback.Name} 超时 5s 未反馈则锁存报警", flgTon);
+            }
+
             // 如果当前块有标准 HMI UDT，输出故障位同步至 iq_ctrl.error
             if (hmiInOut != null && !string.IsNullOrWhiteSpace(tpl.ErrorStatusField))
             {
@@ -191,10 +232,10 @@ namespace TiaPlcGen.Core.Generators
             var outputs = pins.Where(p => p.Section == "Output").ToList();
             var inOuts = pins.Where(p => p.Section == "InOut").ToList();
 
-            string langSource = !string.IsNullOrWhiteSpace(tpl.FbLadXmlContent) ? "内置原生 LAD 梯形图 (fb_lad.xml)" : "自动合成合规 LAD 梯形图 (SimaticML)";
+            string langSource = GetLadCapabilityLabel(tpl);
             sb.AppendLine($"// ╔══════════════════════════════════════════════════════════════════╗");
             sb.AppendLine($"// ║  LAD 梯形图逻辑视图 · {tpl.FbName,-41}║");
-            sb.AppendLine($"// ║  来源: {langSource,-57}║");
+            sb.AppendLine($"// ║  模式: {langSource}");
             sb.AppendLine($"// ╚══════════════════════════════════════════════════════════════════╝");
             sb.AppendLine();
 
@@ -221,6 +262,7 @@ namespace TiaPlcGen.Core.Generators
             var pinInterlock = FindPin(inputs, "Bool", "interlock", "estop", "safe", "ok", "ready");
             var pinReset = FindPin(inputs, "Bool", "reset", "rst");
             var pinFault = FindPin(inputs, "Bool", "fault", "alarm", "err", "overtemp", "ng");
+            var pinFeedback = FindPin(inputs, "Bool", "work", "fbk", "vac", "clamp", "open", "inpos", "sensor");
             var hmiInOut = inOuts.FirstOrDefault();
             var hmiCmdField = ResolveHmiRunCmdField(tpl);
             int net = 1;
@@ -254,6 +296,13 @@ namespace TiaPlcGen.Core.Generators
                     : "──┤ #statRunLatch ├";
                 sb.AppendLine($"Network {net++}: 输出驱动 {o.Name}");
                 sb.AppendLine($"  ├──┤ #statReadyFlag ├{autoTxt}{cmdTxt}──(   )──┤ #{o.Name}");
+                sb.AppendLine();
+            }
+
+            if (IsFullNativeLadEligible(tpl) && boolOutputs.Count > 0 && pinFeedback != null)
+            {
+                sb.AppendLine($"Network {net++}: 动作到位超时监控 (IEC TON_TIME)");
+                sb.AppendLine($"  ├──┤ #{boolOutputs[0].Name} ├──┤ /#{pinFeedback.Name} ├──[ TON #instTimeout (PT:=T#5S) ]──( S )──┤ #statErrorLatch");
                 sb.AppendLine();
             }
 
@@ -341,6 +390,8 @@ namespace TiaPlcGen.Core.Generators
                 case "typeProcessCtrl": return "cmdEnable";
                 case "typeDeviceAuxCtrl": return "cmdAutoTrigger";
                 case "typeAnalogCtrl": return "cmdSimEnable";
+                case "typeMotionTelCtrl": return "cmdPowerOn";
+                case "typeRobotCtrl": return "cmdEnable";
                 default: return null;
             }
         }
@@ -474,6 +525,80 @@ namespace TiaPlcGen.Core.Generators
             wires.AppendLine($"                  <IdentCon UId=\"{coilAccUid}\" />");
             wires.AppendLine($"                  <NameCon UId=\"{coilPartUid}\" Name=\"operand\" />");
             wires.AppendLine("                </Wire>");
+
+            var sb = new StringBuilder();
+            sb.AppendLine($"            <FlgNet xmlns=\"{flgNetNs}\">");
+            sb.AppendLine("              <Parts>");
+            sb.Append(parts);
+            sb.AppendLine("              </Parts>");
+            sb.AppendLine("              <Wires>");
+            sb.Append(wires);
+            sb.AppendLine("              </Wires>");
+            sb.Append("            </FlgNet>");
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 构造真实 IEC TON 动作超时监控梯形图网络: Output(NO) -> Feedback(NC) -> TON(PT:=T#5S) -> SCoil(#statErrorLatch)
+        /// </summary>
+        private static string BuildTonTimeoutToSCoilFlgNet(
+            string flgNetNs,
+            string outPinName,
+            string fbkPinName,
+            string tonInstanceName,
+            string ptLiteral,
+            string[] alarmCoilPath)
+        {
+            int uid = 21;
+            var parts = new StringBuilder();
+            var wires = new StringBuilder();
+
+            int accOut = uid++;
+            AppendLocalAccess(parts, accOut, new[] { outPinName });
+
+            int accFbk = uid++;
+            AppendLocalAccess(parts, accFbk, new[] { fbkPinName });
+
+            int accPt = uid++;
+            parts.AppendLine($"                <Access Scope=\"TypedConstant\" UId=\"{accPt}\">");
+            parts.AppendLine("                  <Constant>");
+            parts.AppendLine($"                    <ConstantValue>{Esc(ptLiteral)}</ConstantValue>");
+            parts.AppendLine("                  </Constant>");
+            parts.AppendLine("                </Access>");
+
+            int accCoil = uid++;
+            AppendLocalAccess(parts, accCoil, alarmCoilPath);
+
+            int pOutNo = uid++;
+            parts.AppendLine($"                <Part Name=\"Contact\" UId=\"{pOutNo}\" />");
+
+            int pFbkNc = uid++;
+            parts.AppendLine($"                <Part Name=\"Contact\" UId=\"{pFbkNc}\">");
+            parts.AppendLine("                  <Negated Name=\"operand\" />");
+            parts.AppendLine("                </Part>");
+
+            int pTon = uid++;
+            int tonInstUid = uid++;
+            parts.AppendLine($"                <Part Name=\"TON\" Version=\"1.0\" UId=\"{pTon}\">");
+            parts.AppendLine($"                  <Instance Scope=\"LocalVariable\" UId=\"{tonInstUid}\">");
+            parts.AppendLine($"                    <Component Name=\"{Esc(tonInstanceName)}\" />");
+            parts.AppendLine("                  </Instance>");
+            parts.AppendLine("                  <TemplateValue Name=\"time_type\" Type=\"Type\">Time</TemplateValue>");
+            parts.AppendLine("                </Part>");
+
+            int pSCoil = uid++;
+            parts.AppendLine($"                <Part Name=\"SCoil\" UId=\"{pSCoil}\" />");
+
+            wires.AppendLine($"                <Wire UId=\"{uid++}\"><Powerrail /><NameCon UId=\"{pOutNo}\" Name=\"in\" /></Wire>");
+            wires.AppendLine($"                <Wire UId=\"{uid++}\"><IdentCon UId=\"{accOut}\" /><NameCon UId=\"{pOutNo}\" Name=\"operand\" /></Wire>");
+            wires.AppendLine($"                <Wire UId=\"{uid++}\"><NameCon UId=\"{pOutNo}\" Name=\"out\" /><NameCon UId=\"{pFbkNc}\" Name=\"in\" /></Wire>");
+            wires.AppendLine($"                <Wire UId=\"{uid++}\"><IdentCon UId=\"{accFbk}\" /><NameCon UId=\"{pFbkNc}\" Name=\"operand\" /></Wire>");
+            wires.AppendLine($"                <Wire UId=\"{uid++}\"><NameCon UId=\"{pFbkNc}\" Name=\"out\" /><NameCon UId=\"{pTon}\" Name=\"IN\" /></Wire>");
+            wires.AppendLine($"                <Wire UId=\"{uid++}\"><IdentCon UId=\"{accPt}\" /><NameCon UId=\"{pTon}\" Name=\"PT\" /></Wire>");
+            wires.AppendLine($"                <Wire UId=\"{uid++}\"><NameCon UId=\"{pTon}\" Name=\"Q\" /><NameCon UId=\"{pSCoil}\" Name=\"in\" /></Wire>");
+            int openEt = uid++;
+            wires.AppendLine($"                <Wire UId=\"{uid++}\"><NameCon UId=\"{pTon}\" Name=\"ET\" /><OpenCon UId=\"{openEt}\" /></Wire>");
+            wires.AppendLine($"                <Wire UId=\"{uid++}\"><IdentCon UId=\"{accCoil}\" /><NameCon UId=\"{pSCoil}\" Name=\"operand\" /></Wire>");
 
             var sb = new StringBuilder();
             sb.AppendLine($"            <FlgNet xmlns=\"{flgNetNs}\">");

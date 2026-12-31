@@ -56,16 +56,25 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="架构拓扑" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                        <TextBlock Text="点击 PLC / 工位 / 设备 切换下方配置 · 各工位独立隔离 DB_IO + 集中总控 DB100"
-                                   FontSize="11.5" Foreground="#64748B" Margin="12,0,0,0" VerticalAlignment="Center"/>
+                        <TextBlock Text="架构拓扑" FontSize="14.5" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,0" Margin="12,0,0,0" Height="27" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="🔍" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                <TextBox x:Name="TxtGlobalSearch" Width="168" BorderThickness="0" Background="Transparent" FontSize="11.5"
+                                         VerticalContentAlignment="Center" ToolTip="输入工位、设备、符号或信号关键词按回车快速定位"
+                                         KeyDown="TxtGlobalSearch_KeyDown"/>
+                            </StackPanel>
+                        </Border>
+                        <Button Content="定位" Style="{StaticResource SecondaryButton}" Height="27" Padding="8,0" FontSize="11" Margin="4,0,0,0" Click="BtnGlobalSearch_Click"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="+ 工位" Style="{StaticResource SoftAccentButton}" Height="29" Margin="0,0,6,0" Click="BtnAddSubDevice_Click"/>
-                        <Button Content="+ 设备" Style="{StaticResource SoftAccentButton}" Height="29" Margin="0,0,6,0" Click="BtnAddActuator_Click"/>
-                        <Button Content="批量信号" Style="{StaticResource SecondaryButton}" Height="29" Margin="0,0,6,0" Click="BtnQuickIo_Click"/>
-                        <Button Content="校验" Style="{StaticResource SecondaryButton}" Height="29" Padding="12,0" Click="BtnValidateFinish_Click"/>
+                        <Button x:Name="BtnUndo" Content="撤销" Style="{StaticResource SecondaryButton}" Height="27" Padding="8,0" FontSize="11.5" Margin="0,0,4,0" ToolTip="撤销上一步 (Ctrl+Z)" IsEnabled="False" Click="BtnUndo_Click"/>
+                        <Button x:Name="BtnRedo" Content="重做" Style="{StaticResource SecondaryButton}" Height="27" Padding="8,0" FontSize="11.5" Margin="0,0,8,0" ToolTip="重做操作 (Ctrl+Y)" IsEnabled="False" Click="BtnRedo_Click"/>
+                        <Button Content="+ 工位" Style="{StaticResource SoftAccentButton}" Height="27" Padding="10,0" FontSize="12" Margin="0,0,5,0" Click="BtnAddSubDevice_Click"/>
+                        <Button Content="+ 设备" Style="{StaticResource SoftAccentButton}" Height="27" Padding="10,0" FontSize="12" Margin="0,0,5,0" Click="BtnAddActuator_Click"/>
+                        <Button Content="批量信号" Style="{StaticResource SecondaryButton}" Height="27" Padding="9,0" FontSize="11.5" Margin="0,0,5,0" Click="BtnQuickIo_Click"/>
+                        <Button Content="校验" Style="{StaticResource SecondaryButton}" Height="27" Padding="10,0" FontSize="11.5" Click="BtnValidateFinish_Click"/>
                     </StackPanel>
                 </Grid>
 
@@ -152,8 +161,12 @@
                                 </Border>
                             </StackPanel>
 
-                            <Button Grid.Column="8" Content="删除" Style="{StaticResource DangerGhostButton}" Height="29" Padding="10,0" FontSize="12"
-                                    VerticalAlignment="Bottom" Click="BtnDeleteActuator_Click"/>
+                            <StackPanel Grid.Column="8" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                <Button Content="复制" Style="{StaticResource SoftAccentButton}" Height="29" Padding="9,0" FontSize="11.5" Margin="0,0,5,0"
+                                        ToolTip="零冲突一键复制当前设备及全部隔离信号" Click="BtnCloneActuator_Click"/>
+                                <Button Content="删除" Style="{StaticResource DangerGhostButton}" Height="29" Padding="9,0" FontSize="11.5"
+                                        Click="BtnDeleteActuator_Click"/>
+                            </StackPanel>
                         </Grid>
 
                         <!-- 第 2 行：分类级联筛选 + 清晰功能块模板选择（解决模块多不好找的问题） -->
@@ -193,6 +206,7 @@
                                     <RadioButton x:Name="FilterAi" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="7,0" FontSize="11.5" Content="AI (0)" Checked="IoFilter_Checked"/>
                                     <RadioButton x:Name="FilterAo" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="7,0" FontSize="11.5" Content="AO (0)" Checked="IoFilter_Checked"/>
                                     <RadioButton x:Name="FilterComm" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="7,0" FontSize="11.5" Content="通讯" Checked="IoFilter_Checked"/>
+                                    <RadioButton x:Name="FilterParams" GroupName="IoFilter" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="7,0" FontSize="11.5" Content="保持参数" Checked="IoFilter_Checked"/>
                                 </StackPanel>
                             </Border>
 
@@ -326,6 +340,43 @@
                                     </StackPanel>
                                 </Border>
                             </Grid>
+
+                            <!-- 断电保持参数面板 (同步生成至 DB_Param_Retain [DB150]) -->
+                            <Grid x:Name="PnlRetainParams" Visibility="Collapsed">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="6"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.Row="0" Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="6" Padding="10,4">
+                                    <TextBlock Text="以下默认设定值将自动写入断电保持块 DB_Param_Retain [DB150, RETAIN]，车间断电重启不丢失，开机自动生效！"
+                                               FontSize="11.2" Foreground="#1D4ED8"/>
+                                </Border>
+                                <DataGrid Grid.Row="2" x:Name="GridDeviceParams" Style="{StaticResource ModernDataGrid}" RowHeight="29" ColumnHeaderHeight="28" FontSize="12"
+                                          CellEditEnding="GridDeviceParams_CellEditEnding">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="参数键名" Binding="{Binding Key}" Width="130" IsReadOnly="True">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                    <Setter Property="Foreground" Value="#475569"/>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Header="参数说明" Binding="{Binding DisplayName}" Width="165" IsReadOnly="True"/>
+                                        <DataGridTextColumn Header="保持初始值 (可编辑)" Binding="{Binding Value, UpdateSourceTrigger=PropertyChanged}" Width="110">
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                    <Setter Property="FontWeight" Value="Bold"/>
+                                                    <Setter Property="Foreground" Value="#0F172A"/>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
+                                        <DataGridTextColumn Header="单位与范围提示" Binding="{Binding UnitOrHint}" Width="*" IsReadOnly="True"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
                         </Grid>
                     </Grid>
 
@@ -438,8 +489,12 @@
                             </Border>
                         </StackPanel>
 
-                        <Button Grid.Column="10" Content="+ 新增设备" Style="{StaticResource PrimaryButton}" Height="29" Padding="11,0" FontSize="12" VerticalAlignment="Bottom" Click="BtnAddActuator_Click"/>
-                        <Button Grid.Column="12" Content="删除工位" Style="{StaticResource DangerGhostButton}" Height="29" Padding="10,0" FontSize="12" VerticalAlignment="Bottom" Click="BtnDeleteSubDevice_Click"/>
+                        <StackPanel Grid.Column="10" Grid.ColumnSpan="3" Orientation="Horizontal" VerticalAlignment="Bottom">
+                            <Button Content="+ 新增设备" Style="{StaticResource PrimaryButton}" Height="29" Padding="10,0" FontSize="11.5" Margin="0,0,5,0" Click="BtnAddActuator_Click"/>
+                            <Button Content="克隆工位" Style="{StaticResource SoftAccentButton}" Height="29" Padding="9,0" FontSize="11.5" Margin="0,0,5,0"
+                                    ToolTip="零冲突一键复制本工位及其下属全部设备与隔离 IO" Click="BtnCloneSubDevice_Click"/>
+                            <Button Content="删除工位" Style="{StaticResource DangerGhostButton}" Height="29" Padding="9,0" FontSize="11.5" Click="BtnDeleteSubDevice_Click"/>
+                        </StackPanel>
                     </Grid>
 
                     <Border Grid.Row="1" Background="#F0FDF4" BorderBrush="#BBF7D0" BorderThickness="1" CornerRadius="6" Padding="10,5" Margin="0,8,0,0">

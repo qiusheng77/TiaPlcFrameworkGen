@@ -1,0 +1,96 @@
+FUNCTION_BLOCK "FB_Drive_Tel1"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_zsw1 : Word;             // PZD1 状态字 ZSW1
+      i_nistA : Int;             // PZD2 实际转速 (16384 = 100% 基准转速)
+      i_refSpeedRpm : Real := 1500.0; // 驱动器 p2000 基准转速
+   END_VAR
+   VAR_OUTPUT 
+      o_stw1 : Word;             // PZD1 控制字 STW1
+      o_nsollA : Int;            // PZD2 给定转速 (16384 = 100%)
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statHoldFwd : Bool := FALSE;
+      statHoldRev : Bool := FALSE;
+      tempRunFwd : Bool;
+      tempRunRev : Bool;
+      tempFault : Bool;
+      tempStw : Word;
+      tempSpdPct : Real;
+   END_VAR
+BEGIN
+   // 解析 ZSW1: Bit0=就绪1, Bit2=运行使能, Bit3=故障
+   #tempFault := (#i_zsw1 AND 16#0008) <> 16#0000;
+   #iq_ctrl.error := #tempFault;
+   #iq_ctrl.errorCode := SEL(G := #tempFault, IN0 := 0, IN1 := 1);
+
+   IF NOT #i_interlockOk OR #tempFault THEN
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+      #tempRunFwd := FALSE;
+      #tempRunRev := FALSE;
+   ELSIF #i_autoMode THEN
+      #statHoldFwd := FALSE;
+      #statHoldRev := FALSE;
+      #tempRunFwd := #iq_ctrl.cmdAutoRun AND NOT #iq_ctrl.cmdAutoRev;
+      #tempRunRev := #iq_ctrl.cmdAutoRev AND NOT #iq_ctrl.cmdAutoRun;
+   ELSIF #i_manualMode THEN
+      IF #iq_ctrl.cmdManualStop THEN
+         #statHoldFwd := FALSE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStop := FALSE;
+      ELSIF #iq_ctrl.cmdManualStart THEN
+         #statHoldFwd := TRUE;
+         #statHoldRev := FALSE;
+         #iq_ctrl.cmdManualStart := FALSE;
+      ELSIF #iq_ctrl.cmdManualRev THEN
+         #statHoldRev := TRUE;
+         #statHoldFwd := FALSE;
+         #iq_ctrl.cmdManualRev := FALSE;
+      END_IF;
+      #tempRunFwd := (#statHoldFwd OR #iq_ctrl.cmdManualJogFwd) AND NOT #iq_ctrl.cmdManualJogRev;
+      #tempRunRev := (#statHoldRev OR #iq_ctrl.cmdManualJogRev) AND NOT #iq_ctrl.cmdManualJogFwd;
+   ELSE
+      #tempRunFwd := FALSE;
+      #tempRunRev := FALSE;
+   END_IF;
+
+   // 标准 PROFIdrive STW1 控制字: 047Eh(准备) / 047Fh(运行) / Bit7(故障应答)
+   IF NOT #i_interlockOk THEN
+      #tempStw := 16#047C; // OFF2 自由停车
+   ELSIF #tempRunFwd OR #tempRunRev THEN
+      #tempStw := 16#047F;
+   ELSE
+      #tempStw := 16#047E;
+   END_IF;
+
+   IF #i_reset THEN
+      #tempStw := #tempStw OR 16#0080;
+   END_IF;
+
+   #tempSpdPct := INT_TO_REAL(#iq_ctrl.setSpeedInt) / 500.0; // setSpeedInt(0..500 -> 0..100%)
+   IF #tempSpdPct > 1.0 THEN #tempSpdPct := 1.0; END_IF;
+   IF #tempSpdPct < 0.0 THEN #tempSpdPct := 0.0; END_IF;
+
+   IF #tempRunFwd THEN
+      #o_nsollA := REAL_TO_INT(#tempSpdPct * 16384.0);
+   ELSIF #tempRunRev THEN
+      #o_nsollA := REAL_TO_INT(-#tempSpdPct * 16384.0);
+   ELSE
+      #o_nsollA := 0;
+   END_IF;
+
+   #o_stw1 := #tempStw;
+   #iq_ctrl.actSpeedReal := (INT_TO_REAL(#i_nistA) / 16384.0) * #i_refSpeedRpm;
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #tempFault AND ((#i_zsw1 AND 16#0001) <> 16#0000);
+   #iq_ctrl.isRunning := (#i_zsw1 AND 16#0004) <> 16#0000;
+   #iq_ctrl.isReversing := #tempRunRev;
+END_FUNCTION_BLOCK

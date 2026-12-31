@@ -1,0 +1,31 @@
+TYPE "typeMotionTelCtrl"
+VERSION : 0.1
+   STRUCT
+      cmdPowerOn : Bool;         // +0.0 驱动器上使能 (OFF1/6040h=0Fh)
+      cmdStop : Bool;            // +0.1 立即停止 / 取消任务
+      cmdHome : Bool;            // +0.2 回原点请求
+      cmdJogFwd : Bool;          // +0.3 正向点动 (按住动、松手停)
+      cmdJogRev : Bool;          // +0.4 反向点动 (按住动、松手停)
+      cmdMoveAbs : Bool;         // +0.5 绝对定位触发 (或按点位号定位)
+      cmdMoveRel : Bool;         // +0.6 相对定位触发
+      cmdAutoEnable : Bool;      // +0.7 自动流程允许触发
+      opMode : Byte := 1;        // +1   工作模式 (1=PP/MDI绝对, 2=相对, 3=PV速度, 6=HM回零, 8=CSP同步)
+      isReady : Bool;            // +2.0 驱动就绪无故障 (ZSW1.0/1)
+      isEnabled : Bool;          // +2.1 伺服已使能 (ZSW1.2)
+      error : Bool;              // +2.2 驱动器或通讯综合故障
+      isHomed : Bool;            // +2.3 已回原点标志
+      inPosition : Bool;         // +2.4 目标位置到达 (InPos / PEnd)
+      isBusy : Bool;             // +2.5 定位/运行执行中
+      warnActive : Bool;         // +2.6 驱动器警告激活
+      rsv2_7 : Bool;
+      rsvByte3 : Byte;           // +3   4字节自然边界对齐
+      errorCode : Int;           // +4   驱动故障码 (报文111 PZD10 / CiA402 / 超时码)
+      targetPosIndex : Int := 1; // +6   目标配方点位号 (1..16, 联动 DB_Param_Retain)
+      targetPos : Real;          // +8   目标位置 (mm / 度 / LU)
+      targetVel : Real := 100.0; // +12  目标速度 (mm/s / RPM)
+      torqueLimitPct : Real := 100.0; // +16 力矩/推力限幅百分比 (0..100%)
+      actPos : Real;             // +20  当前实际位置
+      actVel : Real;             // +24  当前实际速度
+      actTorqueOrCur : Real;     // +28  当前实际转矩/电流 (总计严格 32 字节, 4字节对齐!)
+   END_STRUCT;
+END_TYPE

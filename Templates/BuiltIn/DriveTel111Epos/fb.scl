@@ -1,0 +1,102 @@
+FUNCTION_BLOCK "FB_Drive_Tel111_EPos"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_zsw1 : Word;             // PZD1 ZSW1
+      i_posZsw1 : Word;          // PZD2 POS_ZSW1
+      i_posZsw2 : Word;          // PZD3 POS_ZSW2
+      i_xistA : DInt;            // PZD6-7 当前位置 (LU)
+      i_nistB : DInt;            // PZD8-9 当前速度
+      i_faultCode : Int;         // PZD10 故障码
+      i_luPerMm : Real := 1000.0;// 每毫米对应 LU 当量
+   END_VAR
+   VAR_OUTPUT 
+      o_stw1 : Word;             // PZD1 STW1
+      o_posStw1 : Word;          // PZD2 POS_STW1 (Bit8=绝对/相对, Bit15=MDI激活)
+      o_posStw2 : Word;          // PZD3 POS_STW2 (Bit0=跟踪, Bit1=设零)
+      o_override : Word;         // PZD5 速度倍率 (4000h = 100%)
+      o_mdiPos : DInt;           // PZD6-7 MDI 目标位置 (LU)
+      o_mdiVel : DInt;           // PZD8-9 MDI 目标速度 (1000 LU/min)
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotionTelCtrl";
+   END_VAR
+   VAR 
+      statMoveActive : Bool := FALSE;
+      instMoveTimeout {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempStw1 : Word;
+      tempPosStw1 : Word;
+      tempFault : Bool;
+      tempEnabled : Bool;
+   END_VAR
+BEGIN
+   #tempFault := ((#i_zsw1 AND 16#0008) <> 16#0000) OR (#i_faultCode <> 0);
+   #tempEnabled := (#i_zsw1 AND 16#0004) <> 16#0000;
+
+   // STW1 基础位: Bit1(OFF2)=1, Bit2(OFF3)=1, Bit4(RejectTask)=1, Bit5(InterStop)=1, Bit10(PLC控制)=1 -> 0436h
+   #tempStw1 := 16#0436;
+   IF #iq_ctrl.cmdPowerOn AND #i_interlockOk AND NOT #tempFault THEN
+      #tempStw1 := #tempStw1 OR 16#0001; // Bit0 OFF1=1 上使能
+   END_IF;
+   IF #iq_ctrl.cmdStop OR NOT #i_interlockOk THEN
+      #tempStw1 := #tempStw1 AND 16#FFDF; // 清 Bit5 中间停止
+      #statMoveActive := FALSE;
+   END_IF;
+   IF #i_reset THEN
+      #tempStw1 := #tempStw1 OR 16#0080; // Bit7 故障确认
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   // 点动与回原点位 (STW1 Bit8=Jog1, Bit9=Jog2, Bit11=主动回零)
+   #tempPosStw1 := 16#8000; // 默认 Bit15=1 激活 MDI 模式
+   IF #tempEnabled AND NOT #iq_ctrl.cmdStop THEN
+      IF #iq_ctrl.cmdHome THEN
+         #tempPosStw1 := 16#0000;
+         #tempStw1 := #tempStw1 OR 16#0800; // Bit11 开始回零
+      ELSIF #iq_ctrl.cmdJogFwd THEN
+         #tempPosStw1 := 16#0000;
+         #tempStw1 := #tempStw1 OR 16#0100; // Bit8 正向点动
+      ELSIF #iq_ctrl.cmdJogRev THEN
+         #tempPosStw1 := 16#0000;
+         #tempStw1 := #tempStw1 OR 16#0200; // Bit9 反向点动
+      ELSIF #iq_ctrl.cmdMoveAbs OR #iq_ctrl.cmdMoveRel THEN
+         IF #iq_ctrl.cmdMoveAbs THEN
+            #tempPosStw1 := #tempPosStw1 OR 16#0100; // Bit8=1 绝对定位
+         END_IF;
+         #tempPosStw1 := #tempPosStw1 OR 16#1000; // Bit12=1 连续传输或触发边沿
+         #tempStw1 := #tempStw1 OR 16#0040;       // Bit6=1 激活运行任务
+         #statMoveActive := TRUE;
+      END_IF;
+   END_IF;
+
+   #o_stw1 := #tempStw1;
+   #o_posStw1 := #tempPosStw1;
+   #o_posStw2 := 16#0000;
+   #o_override := 16#4000; // 100% 速度倍率
+   #o_mdiPos := REAL_TO_DINT(#iq_ctrl.targetPos * #i_luPerMm);
+   #o_mdiVel := REAL_TO_DINT(ABS(#iq_ctrl.targetVel) * 60.0);
+
+   // 状态反馈解码 (ZSW1 Bit10=定位到达, Bit11=已回零)
+   #iq_ctrl.inPosition := (#i_zsw1 AND 16#0400) <> 16#0000;
+   #iq_ctrl.isHomed := (#i_zsw1 AND 16#0800) <> 16#0000;
+   #iq_ctrl.isEnabled := #tempEnabled;
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #tempFault;
+   #iq_ctrl.warnActive := (#i_zsw1 AND 16#0080) <> 16#0000;
+   #iq_ctrl.actPos := SEL(G := (#i_luPerMm > 0.001), IN0 := 0.0, IN1 := DINT_TO_REAL(#i_xistA) / #i_luPerMm);
+   #iq_ctrl.actVel := DINT_TO_REAL(#i_nistB) / 60.0;
+
+   IF #iq_ctrl.inPosition THEN #statMoveActive := FALSE; END_IF;
+   #instMoveTimeout(IN := #statMoveActive AND NOT #iq_ctrl.inPosition, PT := T#15S);
+   IF #tempFault THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := #i_faultCode;
+   ELSIF #instMoveTimeout.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 901; // 定位超时
+      #statMoveActive := FALSE;
+   END_IF;
+   #iq_ctrl.isBusy := #statMoveActive;
+END_FUNCTION_BLOCK

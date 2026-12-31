@@ -42,6 +42,7 @@ namespace TiaPlcGen.Core.Services
         public List<string> Categories { get; set; } = new List<string>
         {
             "电机与运动控制",
+            "运动控制报文与机器人",
             "气动执行器",
             "阀门与过程控制",
             "传感器与模拟量",
@@ -63,6 +64,7 @@ namespace TiaPlcGen.Core.Services
         public static readonly string[] DefaultCategories =
         {
             "电机与运动控制",
+            "运动控制报文与机器人",
             "气动执行器",
             "阀门与过程控制",
             "传感器与模拟量",

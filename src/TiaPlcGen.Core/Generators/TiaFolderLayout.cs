@@ -62,6 +62,9 @@ namespace TiaPlcGen.Core.Generators
         public static int CentralDbNumber(PlcProjectConfig plc)
             => plc.HmiDbBaseNumber > 0 ? plc.HmiDbBaseNumber : 100;
 
+        public static int ParamRetainDbNumber(PlcProjectConfig plc)
+            => CentralDbNumber(plc) + 50;
+
         public static int CommDbNumber(PlcProjectConfig plc)
             => CentralDbNumber(plc) + 100;
 
@@ -168,13 +171,14 @@ namespace TiaPlcGen.Core.Generators
         public static bool ResolveOb1UseLad(PlcProjectConfig plc)
             => plc != null && plc.GenerationMode != CodeGenMode.AllScl;
 
-        /// <summary>需在博途中固定编号的块（OB1 + 集中总控 DB100 + 通讯缓冲 DB200 + 各工位独立 HMI DB101+）</summary>
+        /// <summary>需在博途中固定编号的块（OB1 + 集中总控 DB100 + 断电保持 DB150 + 通讯缓冲 DB200 + 各工位独立 HMI DB101+）</summary>
         public static Dictionary<string, int> BuildBlockNumberMap(PlcProjectConfig plc)
         {
             var map = new Dictionary<string, int>
             {
                 ["OB1_Main"] = 1,
                 ["DB_CentralCtrl"] = CentralDbNumber(plc),
+                ["DB_Param_Retain"] = ParamRetainDbNumber(plc),
                 ["DB_CommData"] = CommDbNumber(plc)
             };
             foreach (var sub in plc.SubDevices)
@@ -195,7 +199,8 @@ namespace TiaPlcGen.Core.Generators
             sb.AppendLine($"│  ├─ {BlkSystem}");
             sb.AppendLine("│  │  ├─ OB1_Main (6步极简主调度)");
             sb.AppendLine($"│  │  ├─ DB_CentralCtrl [DB{CentralDbNumber(plc)}] 集中报警/手动/自动");
-            sb.AppendLine("│  │  ├─ FC_Central_PreSync / FC_Central_PostSync");
+            sb.AppendLine($"│  │  ├─ DB_Param_Retain [DB{ParamRetainDbNumber(plc)}] 断电保持参数与点位配方");
+            sb.AppendLine("│  │  ├─ FC_Central_PreSync / FC_Central_PostSync / FC_Param_Apply");
             sb.AppendLine("│  │  └─ FB_SysModeManager / DB_Inst_SysMode / DB_Sys");
             sb.AppendLine($"│  ├─ {BlkStdLib}");
             if (used.Count == 0) sb.AppendLine("│  │  └─ (按需生成标准块)");

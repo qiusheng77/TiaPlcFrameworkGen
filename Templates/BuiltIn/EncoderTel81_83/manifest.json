@@ -1,0 +1,29 @@
+{
+  "Id": "EncoderTel81_83",
+  "Name": "总线绝对值编码器 · 报文81/83 (FB_Encoder_Tel81_83)",
+  "Category": "运动控制报文与机器人",
+  "Description": "西门子 PROFIdrive 编码器标准报文 81/83 解析块：解包 G1_ZSW 状态字与 G1_XIST1 多圈绝对位置，支持零点偏置校准、断线故障告警与实时线速度估算。",
+  "SupportedMethods": [ "报文81/83状态字解析", "脉冲当量转工程角度/长度", "一键软件零点偏置", "500ms实时线速度估算", "编码器故障标志输出" ],
+  "FbName": "FB_Encoder_Tel81_83",
+  "UdtName": "typeProcessCtrl",
+  "NonOptimizedByteSize": 20,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.2", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 8, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [],
+  "AiSlots": [
+    { "Role": "g1Zsw", "DisplayName": "编码器状态字(G1_ZSW)", "Suffix": "G1Zsw", "DataType": "Word" },
+    { "Role": "g1Xist1", "DisplayName": "编码器原始位置(G1_XIST1)", "Suffix": "Xist1", "DataType": "DInt" }
+  ],
+  "AoSlots": [
+    { "Role": "g1Stw", "DisplayName": "编码器控制字(G1_STW)", "Suffix": "G1Stw", "DataType": "Word" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_g1Zsw", "Section": "Input", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "g1Zsw" },
+    { "PinName": "i_g1Xist1", "Section": "Input", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "g1Xist1" },
+    { "PinName": "i_unitPerCount", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "0.01" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeProcessCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_g1Stw", "Section": "Output", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "g1Stw" }
+  ]
+}

@@ -1,6 +1,6 @@
 # TIA Studio 架构与协作开发指南 (`ARCHITECTURE.md`)
 
-> **版本**：`v0.0.4` | **目标平台**：Windows x64 / `.NET Framework 4.8` / 西门子 TIA Portal V16~V21（主力 V21）S7-1200  
+> **版本**：`v0.1.0` | **目标平台**：Windows x64 / `.NET Framework 4.8` / 西门子 TIA Portal V16~V21（主力 V21）S7-1200/1500  
 > **技术支持**：**技术支持-联系QQ:1569491335-齐**
 
 本文档面向后续参与维护的**工程师与各类 AI 编程助手**，用于 1 分钟内理清本项目的分层边界、核心功能、数据流向、扩展方法与防踩坑规范。
@@ -15,11 +15,11 @@
 | **2. 多 PLC 产线架构管理** | 单工程支持新增、切换、编辑、删除多台 S7-1200 控制器；一键在同一个 `.apXX` 项目中批量建站、独立导入、自动配置 PROFINET IP，单台异常不中断其余站点。 |
 | **3. 博途全自动分层文件夹** | 自动在博途项目树建立 **PLC 数据类型 2 层**（`00_系统数据类型`、`01_设备控制类型`）与 **程序块 5 层**（`00_系统组织与模式`、`01_标准功能块库`、`02_IO映射_用户填写`、`03_工位模块/{Prefix}_{名}`、`04_通信驱动`）。 |
 | **4. 工位模块 IO 严格隔离** | 每个工位独立拥有 `DB_IO_StXX`（`DigIn/DigOut/AnaIn/AnaOut`）与独立非优化 `DB_HMI_StXX [DB101+]`；全框架零 `%I/%Q` 物理地址直连，仅通过用户区 `FC_StXX_MapIn/Out`（二次生成不覆盖）映射。 |
-| **5. 集中式报警 / 手动 / 自动总控** | 保留各模块独立 DB 的同时，生成固定非优化总控块 **`DB_CentralCtrl [DB100]`** 与 `FC_Central_PreSync / PostSync`，一处集中影响全线手自动、启停、急停、一键复位、逐设备点动，并汇总 128 位 HMI 报警字 `alarmWords[0..7]` 及故障明细。 |
+| **5. 集中式总控 + 断电保持配方** | 保留各模块独立 DB 的同时，生成固定非优化总控块 **`DB_CentralCtrl [DB100]`** 与 `FC_Central_PreSync / PostSync`，并新增 **`DB_Param_Retain [DB150, RETAIN]`** 与 `FC_Param_Apply` 保存气缸超时、变频频率、模拟量高限、PID 参数及伺服 16 点位教导配方，断电不丢失。 |
 | **6. 6 步极简模块调度** | `OB1_Main`（SCL 与 LAD 双版本）统一收口为 6 步清晰流水线：`输入映射 → 集中控与模式 → 工位模块 → 通讯统一调度 → 集中报警汇总 → 输出映射`；全部采用西门子标准单背景 Instance DB。 |
 | **7. 8 大工业通讯协议套件** | 支持按 PLC 勾选并统一收口于 `FB_Comm_Manager` / `DB_CommData [DB200]`：RS485 Modbus RTU 主站（`MODE:=4`）、RTU 从站、Modbus TCP 客户端、TCP 服务器、S7 PUT/GET 跨 PLC、开放式 TCP Socket（`TSEND_C/TRCV_C`）、串口自由口 PtP（`Send/Receive_P2P`）、PROFINET IO 报文心跳看门狗。 |
 | **8. 单块级 SCL / LAD 梯形图双语言自由切换 + 降版本** | 支持全套 SCL、SCL+LAD 混合、全套 LAD，并支持在任意方案下**对单个设备块或单个工位块独立切换 `SCL` / `LAD 梯形图`**；内置通用 LAD 梯形图合成引擎（`SimaticMlBlockLadSynthesizer`）与 V21 → V16 降版本清洗引擎，全部 38 套模板的 LAD XML 均通过西门子 V21/V17 官方 XSD 零误差校验。 |
-| **9. 8 大分层标准模板库（38 套内置 + 级联分类筛选）** | 拆解西门子官方 **LGF / LBC / LBP** 及非标产线高频复用块，全部外置于 `Templates/`，涵盖 **电机与运动控制 (10)**、**气动执行器 (4)**、**阀门与过程控制 (4)**、**传感器与模拟量 (4)**、**安全与声光信号 (2)**、**视觉扫码与外设 (2)**、**通用算法与统计 (LGF) (4)**、**工业通讯协议 (8)**；建模区采用「模块分类 + 功能块模板」级联筛选，模板库与设备区均支持一键切换对比 SCL 与 LAD 梯形图。 |
+| **9. 9 大分层标准模板库（50 套内置 + 主流运动控制报文全集）** | 拆解西门子官方 **LGF / LBC / LBP**、**PROFIdrive 标准报文（1/2/20/352/110/111/3/5/102/105/81/83）**、**CiA 402 伺服**、**电缸** 及 **工业机器人 32/64B GI/GO 握手**，全部外置于 `Templates/`；建模区采用「模块分类 + 功能块模板」级联筛选，支持一键克隆工位/复制设备、`Ctrl+Z/Y` 多步撤销重做、全局搜索与未保存防丢提醒。 |
 | **10. 持久化路径记忆** | `user_settings.json` 自动防抖记住配置文件路径、博途 `.ap` 输出目录、源码导出目录与降版本目录，保存/生成不再重复选路径。 |
 | **11. HslCommunication 在线联调与 SDK** | 基于本地 `通讯库/DLL/HslCommunication.dll` 实现 S7-1200 在线状态读取、手动点动、Modbus TCP 快测及一键生成 C# 上位机通讯类。 |
 
@@ -30,7 +30,8 @@
 ```text
 TiaPlcFrameworkGen/
 ├── ARCHITECTURE.md                         # 本架构与 AI 协作指南
-├── Templates/                              # 外置热加载模板库（BuiltIn 38套 / 8大工业分层 + Custom + categories.json）
+├── Templates/                              # 外置热加载模板库（BuiltIn 50套 / 9大工业分层 + Custom + categories.json）
+├── docs/images/                            # 开源 README 高清界面实拍展示图
 └── src/
     ├── SharedAssemblyInfo.cs               # 统一版本号与技术支持标记
     │
@@ -51,6 +52,7 @@ TiaPlcFrameworkGen/
     │       │   ├── SclSystemGenerator.cs       # 系统 UDT、标准库、DB_Sys、FB_SysModeManager、OB1_Main
     │       │   ├── SclStationGenerator.cs      # DB_IO、DB_HMI、FB_Devices、FB_Sequence、DB_Inst、FC_MapIn/Out
     │       │   ├── SclCentralCtrlGenerator.cs  # DB_CentralCtrl [DB100] 与 FC_Central_PreSync / PostSync
+    │       │   ├── SclRetainParamGenerator.cs  # DB_Param_Retain [DB150, RETAIN] 断电保持与 16 点位配方 + FC_Param_Apply
     │       │   └── SclCommunicationGenerator.cs# DB_CommData [DB200]、8 大协议 FB 与 FB_Comm_Manager
     │       ├── SclFrameworkGenerator.cs    # 极简 Facade 外观（仅编排 Scl/*）
     │       ├── SimaticMlBlockLadSynthesizer.cs # 通用单块 LAD 梯形图 XML 合成 + 可视化梯形图逻辑预览

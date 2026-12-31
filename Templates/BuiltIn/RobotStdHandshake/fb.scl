@@ -1,0 +1,89 @@
+FUNCTION_BLOCK "FB_Robot_StdHandshake"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_robReady : Bool;
+      i_robRunning : Bool;
+      i_robAlarm : Bool;
+      i_robAtHome : Bool;
+      i_hbIn : Int;
+      i_ackTaskId : Int;
+      i_errCodeIn : Int;
+   END_VAR
+   VAR_OUTPUT 
+      o_robEnable : Bool;
+      o_robStart : Bool;
+      o_robPause : Bool;
+      o_robReset : Bool;
+      o_hbOut : Int;
+      o_cmdTaskId : Int;
+      o_overrideOut : Int;
+      o_offsetX : DInt;
+      o_offsetY : DInt;
+      o_offsetR : DInt;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeRobotCtrl";
+   END_VAR
+   VAR 
+      statTxHb : Int := 0;
+      statLastRxHb : Int := 0;
+      statTaskBusy : Bool := FALSE;
+      instHbPulse {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instHbWatchdog {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   // 500ms 周期发送 PLC 心跳，2.5s 监控机器人心跳断线
+   #instHbPulse(IN := NOT #instHbPulse.Q, PT := T#500MS);
+   IF #instHbPulse.Q THEN
+      #statTxHb := (#statTxHb + 1) MOD 250;
+   END_IF;
+   #o_hbOut := #statTxHb;
+
+   #instHbWatchdog(IN := (#i_hbIn = #statLastRxHb), PT := T#2500MS);
+   IF #i_hbIn <> #statLastRxHb THEN
+      #statLastRxHb := #i_hbIn;
+   END_IF;
+   #iq_ctrl.heartbeatOk := NOT #instHbWatchdog.Q;
+
+   #o_robReset := #i_reset OR #iq_ctrl.cmdClearFault;
+   IF #o_robReset THEN #iq_ctrl.cmdClearFault := FALSE; END_IF;
+
+   #o_robEnable := #iq_ctrl.cmdEnable AND #i_interlockOk AND NOT #i_robAlarm;
+   #o_robPause := #iq_ctrl.cmdPause OR NOT #i_interlockOk;
+
+   // 视觉偏移坐标与速度倍率输出 (0.01 工程当量)
+   #o_overrideOut := SEL(G := (#iq_ctrl.overridePct < 1), IN0 := #iq_ctrl.overridePct, IN1 := 10);
+   IF #o_overrideOut > 100 THEN #o_overrideOut := 100; END_IF;
+   #o_offsetX := REAL_TO_DINT(#iq_ctrl.offsetX * 100.0);
+   #o_offsetY := REAL_TO_DINT(#iq_ctrl.offsetY * 100.0);
+   #o_offsetR := REAL_TO_DINT(#iq_ctrl.offsetR * 100.0);
+
+   // 任务号防重入握手: CMD_ID -> 机器人执行完毕回写 ACK_ID = CMD_ID
+   IF #o_robEnable AND NOT #o_robPause AND ((#i_autoMode AND #iq_ctrl.cmdAutoTrigger) OR #iq_ctrl.cmdStartTask OR #iq_ctrl.cmdGoSafeHome) THEN
+      #o_cmdTaskId := SEL(G := #iq_ctrl.cmdGoSafeHome, IN0 := #iq_ctrl.cmdTaskId, IN1 := 99);
+      #o_robStart := TRUE;
+      #statTaskBusy := TRUE;
+      #iq_ctrl.taskDone := FALSE;
+      #iq_ctrl.cmdStartTask := FALSE;
+      #iq_ctrl.cmdGoSafeHome := FALSE;
+   ELSIF #statTaskBusy AND (#i_ackTaskId = #o_cmdTaskId) AND (#o_cmdTaskId > 0) THEN
+      #o_robStart := FALSE;
+      #statTaskBusy := FALSE;
+      #iq_ctrl.taskDone := TRUE;
+      #iq_ctrl.cycleCount := #iq_ctrl.cycleCount + 1;
+   ELSIF NOT #o_robEnable THEN
+      #o_robStart := FALSE;
+      #statTaskBusy := FALSE;
+   END_IF;
+
+   #iq_ctrl.ackTaskId := #i_ackTaskId;
+   #iq_ctrl.atSafeHome := #i_robAtHome;
+   #iq_ctrl.isRunning := #i_robRunning;
+   #iq_ctrl.error := #i_robAlarm OR #instHbWatchdog.Q;
+   #iq_ctrl.errorCode := SEL(G := #instHbWatchdog.Q, IN0 := #i_errCodeIn, IN1 := 999);
+   #iq_ctrl.isReady := #i_interlockOk AND #i_robReady AND #iq_ctrl.heartbeatOk AND NOT #iq_ctrl.error;
+END_FUNCTION_BLOCK

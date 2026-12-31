@@ -1,0 +1,62 @@
+FUNCTION_BLOCK "FB_Drive_Tel110_EPos"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_zsw1 : Word;
+      i_posZsw : Word;
+      i_xistA : DInt;
+      i_luPerMm : Real := 1000.0;
+   END_VAR
+   VAR_OUTPUT 
+      o_stw1 : Word;
+      o_posStw : Word;
+      o_mdiPos : DInt;
+      o_mdiVel : DInt;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotionTelCtrl";
+   END_VAR
+   VAR 
+      tempFault : Bool;
+      tempStw : Word;
+      tempPosStw : Word;
+   END_VAR
+BEGIN
+   #tempFault := (#i_zsw1 AND 16#0008) <> 16#0000;
+   #iq_ctrl.error := #tempFault;
+   #iq_ctrl.errorCode := SEL(G := #tempFault, IN0 := 0, IN1 := 1);
+
+   #tempStw := 16#0436;
+   IF #iq_ctrl.cmdPowerOn AND #i_interlockOk AND NOT #tempFault THEN #tempStw := #tempStw OR 16#0001; END_IF;
+   IF #i_reset THEN #tempStw := #tempStw OR 16#0080; END_IF;
+
+   #tempPosStw := 16#8000;
+   IF (#i_zsw1 AND 16#0004) <> 16#0000 THEN
+      IF #iq_ctrl.cmdHome THEN
+         #tempPosStw := 16#0000;
+         #tempStw := #tempStw OR 16#0800;
+      ELSIF #iq_ctrl.cmdJogFwd THEN
+         #tempPosStw := 16#0000;
+         #tempStw := #tempStw OR 16#0100;
+      ELSIF #iq_ctrl.cmdJogRev THEN
+         #tempPosStw := 16#0000;
+         #tempStw := #tempStw OR 16#0200;
+      ELSIF #iq_ctrl.cmdMoveAbs THEN
+         #tempPosStw := 16#8100;
+         #tempStw := #tempStw OR 16#0040;
+      END_IF;
+   END_IF;
+
+   #o_stw1 := #tempStw;
+   #o_posStw := #tempPosStw;
+   #o_mdiPos := REAL_TO_DINT(#iq_ctrl.targetPos * #i_luPerMm);
+   #o_mdiVel := REAL_TO_DINT(ABS(#iq_ctrl.targetVel) * 60.0);
+
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #tempFault;
+   #iq_ctrl.isEnabled := (#i_zsw1 AND 16#0004) <> 16#0000;
+   #iq_ctrl.inPosition := (#i_zsw1 AND 16#0400) <> 16#0000;
+   #iq_ctrl.isHomed := (#i_zsw1 AND 16#0800) <> 16#0000;
+   #iq_ctrl.actPos := SEL(G := (#i_luPerMm > 0.001), IN0 := 0.0, IN1 := DINT_TO_REAL(#i_xistA) / #i_luPerMm);
+END_FUNCTION_BLOCK

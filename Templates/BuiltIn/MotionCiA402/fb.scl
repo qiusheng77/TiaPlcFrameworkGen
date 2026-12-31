@@ -1,0 +1,74 @@
+FUNCTION_BLOCK "FB_Motion_CiA402"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_sw6041 : Word;           // CiA 402 状态字 6041h
+      i_pos6064 : DInt;
+      i_vel606C : DInt;
+      i_err603F : Int;
+      i_pulsePerMm : Real := 1000.0;
+   END_VAR
+   VAR_OUTPUT 
+      o_cw6040 : Word;           // CiA 402 控制字 6040h
+      o_mode6060 : SInt;         // 1=PP, 3=PV, 6=HM, 8=CSP, 9=CSV, 10=CST
+      o_pos607A : DInt;
+      o_vel6081 : DInt;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotionTelCtrl";
+   END_VAR
+   VAR 
+      tempState : Word;
+      tempCw : Word;
+      tempFault : Bool;
+   END_VAR
+BEGIN
+   #tempFault := ((#i_sw6041 AND 16#0008) <> 16#0000) OR (#i_err603F <> 0);
+   #iq_ctrl.error := #tempFault;
+   #iq_ctrl.errorCode := #i_err603F;
+
+   // 标准 CiA 402 状态机步进: SwitchOnDisabled -> ReadyToSwitchOn(06h) -> SwitchedOn(07h) -> OperationEnabled(0Fh)
+   #tempState := #i_sw6041 AND 16#006F;
+   IF #tempFault THEN
+      #tempCw := SEL(G := #i_reset, IN0 := WORD#16#0000, IN1 := WORD#16#0080);
+   ELSIF NOT #i_interlockOk OR NOT #iq_ctrl.cmdPowerOn THEN
+      #tempCw := 16#0006; // Shutdown 下使能
+   ELSIF (#tempState = 16#0021) THEN
+      #tempCw := 16#0007; // Switch On
+   ELSIF (#tempState = 16#0023) OR (#tempState = 16#0027) THEN
+      #tempCw := 16#000F; // Operation Enabled
+      IF #iq_ctrl.cmdStop THEN
+         #tempCw := #tempCw OR 16#0100; // Bit8 Halt
+      ELSIF #iq_ctrl.cmdHome THEN
+         #tempCw := #tempCw OR 16#0010; // Bit4 Homing Start
+      ELSIF #iq_ctrl.cmdMoveAbs THEN
+         #tempCw := #tempCw OR 16#0030; // Bit4+Bit5 立即触发新绝对目标点
+      ELSIF #iq_ctrl.cmdMoveRel THEN
+         #tempCw := #tempCw OR 16#0070; // Bit4+Bit5+Bit6 相对定位
+      END_IF;
+   ELSE
+      #tempCw := 16#0006;
+   END_IF;
+
+   IF #iq_ctrl.cmdHome THEN
+      #o_mode6060 := 6; // HM 回零模式
+   ELSIF #iq_ctrl.opMode = 0 THEN
+      #o_mode6060 := 1; // 默认 PP 轮廓位置模式
+   ELSE
+      #o_mode6060 := BYTE_TO_SINT(#iq_ctrl.opMode);
+   END_IF;
+
+   #o_cw6040 := #tempCw;
+   #o_pos607A := REAL_TO_DINT(#iq_ctrl.targetPos * #i_pulsePerMm);
+   #o_vel6081 := REAL_TO_DINT(ABS(#iq_ctrl.targetVel) * #i_pulsePerMm);
+
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #tempFault;
+   #iq_ctrl.isEnabled := (#tempState = 16#0027);
+   #iq_ctrl.inPosition := (#i_sw6041 AND 16#0400) <> 16#0000;
+   #iq_ctrl.isHomed := (#o_mode6060 = 6) AND ((#i_sw6041 AND 16#1000) <> 16#0000);
+   #iq_ctrl.actPos := SEL(G := (#i_pulsePerMm > 0.001), IN0 := 0.0, IN1 := DINT_TO_REAL(#i_pos6064) / #i_pulsePerMm);
+   #iq_ctrl.actVel := SEL(G := (#i_pulsePerMm > 0.001), IN0 := 0.0, IN1 := DINT_TO_REAL(#i_vel606C) / #i_pulsePerMm);
+   #iq_ctrl.isBusy := #iq_ctrl.isEnabled AND NOT #iq_ctrl.inPosition;
+END_FUNCTION_BLOCK

@@ -285,6 +285,7 @@ namespace TiaPlcGen.Core.Generators
             if (string.Equals(f.TiaGroupPath, TiaFolderLayout.BlkComm, StringComparison.OrdinalIgnoreCase)) return 70;
             if (fn.StartsWith("50_", StringComparison.OrdinalIgnoreCase)) return 80;
             if (fn.StartsWith("55_", StringComparison.OrdinalIgnoreCase)) return 85;
+            if (fn.StartsWith("56_", StringComparison.OrdinalIgnoreCase)) return 86;
             if (fn.Contains("OB1_Main")) return 100;
             return 88;
         }

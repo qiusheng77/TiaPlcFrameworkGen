@@ -1,0 +1,28 @@
+TYPE "typeProcessCtrl"
+VERSION : 0.1
+   STRUCT
+      cmdEnable : Bool;          // +0.0 使能/启动控制回路或计数
+      cmdManualOut : Bool;       // +0.1 切换手动输出/手动测试
+      cmdResetValue : Bool;      // +0.2 清零累计值/复位积分
+      cmdHold : Bool;            // +0.3 保持当前输出冻结
+      rsv0_4 : Bool;
+      rsv0_5 : Bool;
+      rsv0_6 : Bool;
+      rsv0_7 : Bool;
+      rsvByte1 : Byte;           // +1   偶数字节对齐
+      isReady : Bool;            // +2.0 模块就绪无报警
+      isActive : Bool;           // +2.1 控制回路/加热/计数激活中
+      error : Bool;              // +2.2 综合超限/断线/报警
+      atTarget : Bool;           // +2.3 到达目标设定值容差区
+      rsv2_4 : Bool;
+      rsv2_5 : Bool;
+      rsv2_6 : Bool;
+      rsv2_7 : Bool;
+      rsvByte3 : Byte;           // +3   偶数字节对齐
+      setPoint : Real := 100.0;  // +4   目标设定值 (温度/压力/目标长度)
+      processVal : Real;         // +8   当前反馈值 (实际温度/实时速度或长度)
+      outputPct : Real;          // +12  当前输出百分比 (0.0..100.0%)
+      errorCode : Int;           // +16  0=正常, 1=超上限, 2=断线/传感器异常, 3=偏差超时
+      paramInt : Int := 10;      // +18  辅助整定参数 (周期秒/容差/脉冲系数)
+   END_STRUCT;
+END_TYPE

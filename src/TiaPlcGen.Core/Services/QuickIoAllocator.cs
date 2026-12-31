@@ -326,5 +326,86 @@ namespace TiaPlcGen.Core.Services
                 clean = "S_" + clean;
             return clean;
         }
+
+        /// <summary>
+        /// 零冲突一键克隆整个工位模块（自动生成新 StXX 前缀、深拷贝所有设备与隔离 IO 槽位）
+        /// </summary>
+        public static SubDeviceConfig CloneStation(PlcProjectConfig plc, SubDeviceConfig source)
+        {
+            if (plc == null || source == null) return null;
+            int nextNum = plc.SubDevices.Count + 1;
+            string prefix = $"St{nextNum:D2}";
+            while (plc.SubDevices.Any(s => string.Equals(s.CodePrefix, prefix, StringComparison.OrdinalIgnoreCase)))
+                prefix = $"St{++nextNum:D2}";
+
+            string baseName = Regex.Replace(source.Name ?? "工位", @"_副本\d*$", "");
+            string newName = $"{baseName}_副本";
+            int nameIdx = 2;
+            while (plc.SubDevices.Any(s => string.Equals(s.Name, newName, StringComparison.OrdinalIgnoreCase)))
+                newName = $"{baseName}_副本{nameIdx++}";
+
+            string json = Newtonsoft.Json.JsonConvert.SerializeObject(source);
+            var clone = Newtonsoft.Json.JsonConvert.DeserializeObject<SubDeviceConfig>(json);
+            clone.Id = Guid.NewGuid().ToString("N").Substring(0, 8);
+            clone.Name = newName;
+            clone.CodePrefix = prefix;
+            foreach (var act in clone.Actuators)
+                act.Id = Guid.NewGuid().ToString("N").Substring(0, 8);
+
+            return clone;
+        }
+
+        /// <summary>
+        /// 零冲突一键复制单个设备（自动递增 SymbolName 与全部隔离 IO 信号字段名，绝不与原设备冲突）
+        /// </summary>
+        public static ActuatorConfig CloneActuator(SubDeviceConfig station, ActuatorConfig source)
+        {
+            if (station == null || source == null) return null;
+            string oldSym = SanitizeIdentifier(source.SymbolName);
+            string baseSym = Regex.Replace(oldSym, @"_?\d+$", "");
+            if (string.IsNullOrEmpty(baseSym)) baseSym = oldSym;
+
+            int num = 2;
+            string newSym = $"{baseSym}_{num:D2}";
+            while (station.Actuators.Any(a => string.Equals(a.SymbolName, newSym, StringComparison.OrdinalIgnoreCase)))
+                newSym = $"{baseSym}_{++num:D2}";
+
+            string newName = $"{source.Name}_{num}";
+            int nIdx = num;
+            while (station.Actuators.Any(a => string.Equals(a.Name, newName, StringComparison.OrdinalIgnoreCase)))
+                newName = $"{source.Name}_{++nIdx}";
+
+            string json = Newtonsoft.Json.JsonConvert.SerializeObject(source);
+            var clone = Newtonsoft.Json.JsonConvert.DeserializeObject<ActuatorConfig>(json);
+            clone.Id = Guid.NewGuid().ToString("N").Substring(0, 8);
+            clone.Name = newName;
+            clone.SymbolName = newSym;
+
+            foreach (var dir in new[] { IoDirection.DI, IoDirection.DO, IoDirection.AI, IoDirection.AO })
+            {
+                var used = new HashSet<string>(
+                    station.Actuators.SelectMany(a => GetPointListByDirection(a, dir)).Select(p => p.FieldName),
+                    StringComparer.OrdinalIgnoreCase);
+
+                foreach (var pt in GetPointListByDirection(clone, dir))
+                {
+                    string renamed = !string.IsNullOrEmpty(oldSym) && pt.FieldName.StartsWith(oldSym, StringComparison.OrdinalIgnoreCase)
+                        ? newSym + pt.FieldName.Substring(oldSym.Length)
+                        : $"{newSym}_{SanitizeIdentifier(pt.Role)}";
+
+                    string candidate = renamed;
+                    int dup = 2;
+                    while (used.Contains(candidate))
+                        candidate = $"{renamed}_{dup++}";
+                    pt.FieldName = candidate;
+                    used.Add(candidate);
+
+                    if (!string.IsNullOrEmpty(source.Name) && !string.IsNullOrEmpty(pt.Comment))
+                        pt.Comment = pt.Comment.Replace(source.Name, newName);
+                }
+            }
+
+            return clone;
+        }
     }
 }

@@ -1,0 +1,49 @@
+FUNCTION_BLOCK "FB_Drive_AcyclicParam"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_reset : Bool;
+      i_driveHwId : Word := 16#0100; // 驱动器子模块硬件标识符
+   END_VAR
+   VAR_OUTPUT 
+      o_wrReq : Bool;
+      o_torqueRaw : Int;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeProcessCtrl";
+   END_VAR
+   VAR 
+      statLastSet : Real := -1.0;
+      statPulse : Bool := FALSE;
+      instPulseTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      tempPct : Real;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   #tempPct := #iq_ctrl.setPoint;
+   IF #tempPct < 5.0 THEN #tempPct := 5.0; END_IF;
+   IF #tempPct > 300.0 THEN #tempPct := 300.0; END_IF;
+   #o_torqueRaw := REAL_TO_INT((#tempPct / 100.0) * 16384.0);
+
+   // 设定力矩变化或手动触发时，产生标准 200ms 非周期通道写入触发脉冲
+   IF #iq_ctrl.cmdEnable AND (ABS(#tempPct - #statLastSet) > 0.1 OR #iq_ctrl.cmdManualOut) THEN
+      #statLastSet := #tempPct;
+      #statPulse := TRUE;
+      #iq_ctrl.cmdManualOut := FALSE;
+   END_IF;
+
+   #instPulseTmr(IN := #statPulse, PT := T#200MS);
+   IF #instPulseTmr.Q THEN
+      #statPulse := FALSE;
+      #iq_ctrl.processVal := #tempPct;
+   END_IF;
+
+   #o_wrReq := #statPulse;
+   #iq_ctrl.isReady := NOT #iq_ctrl.error;
+   #iq_ctrl.isActive := #statPulse;
+   #iq_ctrl.atTarget := NOT #statPulse AND (#iq_ctrl.processVal > 0.0);
+END_FUNCTION_BLOCK

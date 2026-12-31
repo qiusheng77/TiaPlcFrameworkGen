@@ -1,0 +1,43 @@
+{
+  "Id": "DriveTel352Monitor",
+  "Name": "西门子报文352 · 变频转速/电流/转矩/故障码 (FB_Drive_Tel352)",
+  "Category": "运动控制报文与机器人",
+  "Description": "西门子 SINAMICS G120 产线最常用标准报文 352 (PZD 6/6)：完整解包转速、输出电流、实际转矩、驱动器报警码(PZD5)与故障码(PZD6)，一步对接集中总控与威纶通。",
+  "SupportedMethods": [ "6/6字完整PZD收发", "直读驱动器故障码与报警码", "实时电流与转矩负载监控", "正反点动与安全急停", "免外部闭源库依赖" ],
+  "FbName": "FB_Drive_Tel352",
+  "UdtName": "typeMotionTelCtrl",
+  "NonOptimizedByteSize": 32,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 24, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [],
+  "AiSlots": [
+    { "Role": "zsw1", "DisplayName": "报文352输入PZD1(ZSW1)", "Suffix": "ZSW1", "DataType": "Word" },
+    { "Role": "nist", "DisplayName": "报文352输入PZD2(实际转速)", "Suffix": "NIST", "DataType": "Int" },
+    { "Role": "iact", "DisplayName": "报文352输入PZD3(实际电流)", "Suffix": "IACT", "DataType": "Int" },
+    { "Role": "mact", "DisplayName": "报文352输入PZD4(实际转矩)", "Suffix": "MACT", "DataType": "Int" },
+    { "Role": "warnCode", "DisplayName": "报文352输入PZD5(报警代码)", "Suffix": "WarnCode", "DataType": "Int" },
+    { "Role": "faultCode", "DisplayName": "报文352输入PZD6(故障代码)", "Suffix": "FaultCode", "DataType": "Int" }
+  ],
+  "AoSlots": [
+    { "Role": "stw1", "DisplayName": "报文352输出PZD1(STW1)", "Suffix": "STW1", "DataType": "Word" },
+    { "Role": "nsoll", "DisplayName": "报文352输出PZD2(给定转速)", "Suffix": "NSOLL", "DataType": "Int" },
+    { "Role": "pzdOut3", "DisplayName": "报文352输出PZD3(自定义字3)", "Suffix": "Pzd3", "DataType": "Word" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_zsw1", "Section": "Input", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "zsw1" },
+    { "PinName": "i_nist", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "nist" },
+    { "PinName": "i_iact", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "iact" },
+    { "PinName": "i_mact", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "mact" },
+    { "PinName": "i_warnCode", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "warnCode" },
+    { "PinName": "i_faultCode", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "faultCode" },
+    { "PinName": "i_refSpeed", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "1500.0" },
+    { "PinName": "i_refTorque", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "10.0" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotionTelCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_stw1", "Section": "Output", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "stw1" },
+    { "PinName": "o_nsoll", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "nsoll" },
+    { "PinName": "o_pzd3", "Section": "Output", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "pzdOut3" }
+  ]
+}

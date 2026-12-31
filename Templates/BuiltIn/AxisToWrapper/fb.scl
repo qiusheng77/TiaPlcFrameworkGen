@@ -1,0 +1,50 @@
+FUNCTION_BLOCK "FB_Axis_ToWrapper"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_limPos : Bool;
+      i_limNeg : Bool;
+      i_driveReady : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_mcPowerReq : Bool;
+      o_mcHomeReq : Bool;
+      o_mcMoveReq : Bool;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotionTelCtrl";
+   END_VAR
+   VAR 
+      instTimeout {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #iq_ctrl.error := FALSE;
+      #iq_ctrl.errorCode := 0;
+   END_IF;
+
+   IF #i_limPos AND #i_limNeg THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 3; // 双硬限位同时触发故障
+   END_IF;
+
+   #o_mcPowerReq := #iq_ctrl.cmdPowerOn AND #i_interlockOk AND NOT #iq_ctrl.error;
+   #o_mcHomeReq := #o_mcPowerReq AND #i_driveReady AND #iq_ctrl.cmdHome AND NOT #iq_ctrl.cmdStop;
+   #o_mcMoveReq := #o_mcPowerReq AND #i_driveReady AND (#iq_ctrl.cmdMoveAbs OR #iq_ctrl.cmdMoveRel)
+                   AND NOT #iq_ctrl.cmdStop AND NOT (#i_limPos AND (#iq_ctrl.targetPos > #iq_ctrl.actPos))
+                   AND NOT (#i_limNeg AND (#iq_ctrl.targetPos < #iq_ctrl.actPos));
+
+   #instTimeout(IN := (#o_mcHomeReq OR #o_mcMoveReq) AND NOT #iq_ctrl.inPosition, PT := T#20S);
+   IF #instTimeout.Q THEN
+      #iq_ctrl.error := TRUE;
+      #iq_ctrl.errorCode := 901;
+   END_IF;
+
+   #iq_ctrl.isReady := #i_interlockOk AND #i_driveReady AND NOT #iq_ctrl.error;
+   #iq_ctrl.isEnabled := #o_mcPowerReq AND #i_driveReady;
+   #iq_ctrl.isBusy := #o_mcHomeReq OR #o_mcMoveReq;
+END_FUNCTION_BLOCK

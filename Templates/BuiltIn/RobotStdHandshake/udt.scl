@@ -1,0 +1,32 @@
+TYPE "typeRobotCtrl"
+VERSION : 0.1
+   STRUCT
+      cmdEnable : Bool;          // +0.0 机器人远程上使能
+      cmdStartTask : Bool;       // +0.1 触发下发当前任务号 CMD_ID
+      cmdPause : Bool;           // +0.2 机器人暂停
+      cmdGoSafeHome : Bool;      // +0.3 机器人一键回安全待机位
+      cmdAutoTrigger : Bool;     // +0.4 自动步序触发任务
+      cmdClearFault : Bool;      // +0.5 清除机器人故障
+      rsv0_6 : Bool;
+      rsv0_7 : Bool;
+      rsvByte1 : Byte;           // +1
+      isReady : Bool;            // +2.0 机器人远程就绪 + 心跳在线
+      isRunning : Bool;          // +2.1 机器人任务运行中
+      error : Bool;              // +2.2 机器人故障或心跳超时
+      taskDone : Bool;           // +2.3 当前任务号执行完成 (DONE_ID = CMD_ID)
+      atSafeHome : Bool;         // +2.4 机器人位于安全原点
+      heartbeatOk : Bool;        // +2.5 双向心跳通讯正常
+      rsv2_6 : Bool;
+      rsv2_7 : Bool;
+      rsvByte3 : Byte;           // +3
+      errorCode : Int;           // +4   机器人反馈错误码 (999=心跳超时)
+      cmdTaskId : Int := 1;      // +6   下发任务/程序号 (CMD_ID)
+      ackTaskId : Int;           // +8   机器人应答任务号 (ACK_ID)
+      overridePct : Int := 100;  // +10  机器人全局速度倍率 (1..100%)
+      offsetX : Real;            // +12  视觉引导偏移 X (mm)
+      offsetY : Real;            // +16  视觉引导偏移 Y (mm)
+      offsetZ : Real;            // +20  视觉引导偏移 Z (mm)
+      offsetR : Real;            // +24  视觉引导角度 R (deg)
+      cycleCount : DInt;         // +28  累计任务完成次数 (总计严格 32 字节!)
+   END_STRUCT;
+END_TYPE

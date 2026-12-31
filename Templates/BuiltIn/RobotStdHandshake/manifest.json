@@ -1,0 +1,60 @@
+{
+  "Id": "RobotStdHandshake",
+  "Name": "工业机器人 · 标准GI/GO握手与视觉坐标 (FB_Robot_StdHandshake)",
+  "Category": "运动控制报文与机器人",
+  "Description": "面向汇川 / 爱普生(EPSON) / 发那科(FANUC) / 埃斯顿 / ABB 四轴与六轴机器人的标准 PROFINET/Ethernet 交互块：含双向心跳监控、CMD_ID/ACK_ID 防重入任务握手、回安全原点及视觉坐标 (X/Y/Z/R) 拆合包。",
+  "SupportedMethods": [ "双向心跳看门狗断线诊断", "CMD_ID/ACK_ID防重入任务握手", "远程使能/启动/暂停/回安全位", "视觉引导X/Y/Z/R偏移坐标收发", "速度倍率下发与产量统计" ],
+  "FbName": "FB_Robot_StdHandshake",
+  "UdtName": "typeRobotCtrl",
+  "NonOptimizedByteSize": 32,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.1", "CmdManualHomeBit": "0.3", "StatusHomeBit": "2.4", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 4, "ValueDataType": "Int" },
+  "DiSlots": [
+    { "Role": "robReady", "DisplayName": "机器人就绪 Ready", "Suffix": "Ready", "DataType": "Bool" },
+    { "Role": "robRunning", "DisplayName": "机器人运行中 Running", "Suffix": "Running", "DataType": "Bool" },
+    { "Role": "robAlarm", "DisplayName": "机器人报警 Alarm", "Suffix": "Alarm", "DataType": "Bool" },
+    { "Role": "robAtHome", "DisplayName": "机器人安全原点 AtHome", "Suffix": "AtHome", "DataType": "Bool" }
+  ],
+  "DoSlots": [
+    { "Role": "robEnable", "DisplayName": "机器人上使能 Enable", "Suffix": "Enable", "DataType": "Bool" },
+    { "Role": "robStart", "DisplayName": "机器人启动 Start", "Suffix": "Start", "DataType": "Bool" },
+    { "Role": "robPause", "DisplayName": "机器人暂停 Pause", "Suffix": "Pause", "DataType": "Bool" },
+    { "Role": "robReset", "DisplayName": "机器人复位 Reset", "Suffix": "Reset", "DataType": "Bool" }
+  ],
+  "AiSlots": [
+    { "Role": "robHeartbeatIn", "DisplayName": "机器人心跳输入字节", "Suffix": "HbIn", "DataType": "Int" },
+    { "Role": "robAckTaskId", "DisplayName": "机器人应答完成任务号", "Suffix": "AckId", "DataType": "Int" },
+    { "Role": "robErrCodeIn", "DisplayName": "机器人故障代码字", "Suffix": "ErrCode", "DataType": "Int" }
+  ],
+  "AoSlots": [
+    { "Role": "plcHeartbeatOut", "DisplayName": "PLC心跳输出字节", "Suffix": "HbOut", "DataType": "Int" },
+    { "Role": "plcCmdTaskId", "DisplayName": "PLC下发任务号(CMD_ID)", "Suffix": "CmdId", "DataType": "Int" },
+    { "Role": "plcOverrideOut", "DisplayName": "机器人速度倍率(1..100%)", "Suffix": "OvrPct", "DataType": "Int" },
+    { "Role": "plcOffsetX", "DisplayName": "视觉偏移X(0.01mm)", "Suffix": "OffX", "DataType": "DInt" },
+    { "Role": "plcOffsetY", "DisplayName": "视觉偏移Y(0.01mm)", "Suffix": "OffY", "DataType": "DInt" },
+    { "Role": "plcOffsetR", "DisplayName": "视觉角度R(0.01deg)", "Suffix": "OffR", "DataType": "DInt" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_robReady", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "robReady" },
+    { "PinName": "i_robRunning", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "robRunning" },
+    { "PinName": "i_robAlarm", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "robAlarm" },
+    { "PinName": "i_robAtHome", "Section": "Input", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "robAtHome" },
+    { "PinName": "i_hbIn", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "robHeartbeatIn" },
+    { "PinName": "i_ackTaskId", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "robAckTaskId" },
+    { "PinName": "i_errCodeIn", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "robErrCodeIn" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeRobotCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_robEnable", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "robEnable" },
+    { "PinName": "o_robStart", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "robStart" },
+    { "PinName": "o_robPause", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "robPause" },
+    { "PinName": "o_robReset", "Section": "Output", "DataType": "Bool", "BindKind": "IoSlot", "SourceKey": "robReset" },
+    { "PinName": "o_hbOut", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "plcHeartbeatOut" },
+    { "PinName": "o_cmdTaskId", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "plcCmdTaskId" },
+    { "PinName": "o_overrideOut", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "plcOverrideOut" },
+    { "PinName": "o_offsetX", "Section": "Output", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "plcOffsetX" },
+    { "PinName": "o_offsetY", "Section": "Output", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "plcOffsetY" },
+    { "PinName": "o_offsetR", "Section": "Output", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "plcOffsetR" }
+  ]
+}

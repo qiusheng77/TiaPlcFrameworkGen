@@ -1,0 +1,62 @@
+FUNCTION_BLOCK "FB_Drive_Tel2"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_autoMode : Bool;
+      i_manualMode : Bool;
+      i_interlockOk : Bool;
+      i_reset : Bool;
+      i_zsw1 : Word;
+      i_nistB : DInt;            // 32位实际速度 (1073741824 = 100%)
+      i_zsw2 : Word;
+      i_refSpeedRpm : Real := 3000.0;
+   END_VAR
+   VAR_OUTPUT 
+      o_stw1 : Word;
+      o_nsollB : DInt;
+      o_stw2 : Word;
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeMotorCtrl";
+   END_VAR
+   VAR 
+      statLifeSign : USInt := 0;
+      tempRun : Bool;
+      tempRev : Bool;
+      tempFault : Bool;
+      tempPct : Real;
+   END_VAR
+BEGIN
+   #tempFault := (#i_zsw1 AND 16#0008) <> 16#0000;
+   #iq_ctrl.error := #tempFault;
+   #iq_ctrl.errorCode := SEL(G := #tempFault, IN0 := 0, IN1 := 1);
+
+   #tempRun := #i_interlockOk AND NOT #tempFault AND (
+               (#i_autoMode AND (#iq_ctrl.cmdAutoRun OR #iq_ctrl.cmdAutoRev)) OR
+               (#i_manualMode AND (#iq_ctrl.cmdManualJogFwd OR #iq_ctrl.cmdManualJogRev OR #iq_ctrl.cmdManualStart)));
+   #tempRev := (#i_autoMode AND #iq_ctrl.cmdAutoRev) OR (#i_manualMode AND #iq_ctrl.cmdManualJogRev);
+
+   #o_stw1 := SEL(G := #tempRun, IN0 := WORD#16#047E, IN1 := WORD#16#047F);
+   IF #i_reset THEN #o_stw1 := #o_stw1 OR 16#0080; END_IF;
+
+   // STW2 主站生命信号循环计数 (Bit12..15)
+   #statLifeSign := (#statLifeSign + 1) MOD 16;
+   #o_stw2 := SHL(IN := USINT_TO_WORD(#statLifeSign), N := 12);
+
+   #tempPct := INT_TO_REAL(#iq_ctrl.setSpeedInt) / 500.0;
+   IF #tempPct > 1.0 THEN #tempPct := 1.0; END_IF;
+   IF #tempPct < 0.0 THEN #tempPct := 0.0; END_IF;
+
+   IF NOT #tempRun THEN
+      #o_nsollB := 0;
+   ELSIF #tempRev THEN
+      #o_nsollB := REAL_TO_DINT(-#tempPct * 1073741824.0);
+   ELSE
+      #o_nsollB := REAL_TO_DINT(#tempPct * 1073741824.0);
+   END_IF;
+
+   #iq_ctrl.actSpeedReal := (DINT_TO_REAL(#i_nistB) / 1073741824.0) * #i_refSpeedRpm;
+   #iq_ctrl.isReady := #i_interlockOk AND NOT #tempFault;
+   #iq_ctrl.isRunning := (#i_zsw1 AND 16#0004) <> 16#0000;
+   #iq_ctrl.isReversing := #tempRev;
+END_FUNCTION_BLOCK

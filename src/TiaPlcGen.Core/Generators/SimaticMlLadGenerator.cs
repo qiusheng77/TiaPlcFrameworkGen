@@ -208,7 +208,10 @@ namespace TiaPlcGen.Core.Generators
                     BuildFcNoArgCallFlgNet(profile.FlgNetNs, mapIn));
             }
 
-            // 2. 集中控制前同步 + 系统手自动模式管理
+            // 2. 断电保持参数同步 + 集中控制前同步 + 系统手自动模式管理
+            AppendCompileUnitNetwork(sb, ref objId, "02_断电保持参数与点位加载", "从 DB_Param_Retain 同步设定参数与伺服点位配方",
+                BuildFcNoArgCallFlgNet(profile.FlgNetNs, "FC_Param_Apply"));
+
             AppendCompileUnitNetwork(sb, ref objId, "02_集中控制指令下发", "同步 DB_CentralCtrl 集中手自动/复位指令",
                 BuildFcNoArgCallFlgNet(profile.FlgNetNs, "FC_Central_PreSync"));
 

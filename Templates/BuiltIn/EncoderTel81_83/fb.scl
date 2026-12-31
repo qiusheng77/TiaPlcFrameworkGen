@@ -1,0 +1,42 @@
+FUNCTION_BLOCK "FB_Encoder_Tel81_83"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_reset : Bool;
+      i_g1Zsw : Word;            // 编码器状态字 (Bit15=故障)
+      i_g1Xist1 : DInt;          // 编码器当前计数值
+      i_unitPerCount : Real := 0.01;
+   END_VAR
+   VAR_OUTPUT 
+      o_g1Stw : Word;            // 编码器控制字 (Bit15=故障应答)
+   END_VAR
+   VAR_IN_OUT 
+      iq_ctrl : "typeProcessCtrl";
+   END_VAR
+   VAR 
+      statZeroOffset : DInt := 0;
+      statLastRaw : DInt := 0;
+      instSpdTmr {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   #o_g1Stw := SEL(G := #i_reset, IN0 := WORD#16#0000, IN1 := WORD#16#8000);
+
+   IF #iq_ctrl.cmdResetValue THEN
+      #statZeroOffset := #i_g1Xist1;
+      #iq_ctrl.cmdResetValue := FALSE;
+   END_IF;
+
+   #iq_ctrl.error := (#i_g1Zsw AND 16#8000) <> 16#0000;
+   #iq_ctrl.errorCode := SEL(G := #iq_ctrl.error, IN0 := 0, IN1 := 2);
+   #iq_ctrl.processVal := DINT_TO_REAL(#i_g1Xist1 - #statZeroOffset) * #i_unitPerCount;
+
+   #instSpdTmr(IN := NOT #instSpdTmr.Q, PT := T#500MS);
+   IF #instSpdTmr.Q THEN
+      #iq_ctrl.outputPct := DINT_TO_REAL(#i_g1Xist1 - #statLastRaw) * #i_unitPerCount * 2.0;
+      #statLastRaw := #i_g1Xist1;
+   END_IF;
+
+   #iq_ctrl.isReady := NOT #iq_ctrl.error;
+   #iq_ctrl.isActive := #iq_ctrl.isReady;
+   #iq_ctrl.atTarget := #iq_ctrl.isReady AND (ABS(#iq_ctrl.processVal - #iq_ctrl.setPoint) <= 0.5);
+END_FUNCTION_BLOCK

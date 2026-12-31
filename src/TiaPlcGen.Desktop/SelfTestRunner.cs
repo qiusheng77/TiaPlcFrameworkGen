@@ -42,12 +42,12 @@ namespace TiaPlcGen.Desktop
 
             try
             {
-                // 1. 验证外置分层模板库加载（30 套标准工业执行/过程/LGF模板 + 8 套工业通讯协议 = 38 套，8 大清晰分层）及自定义分层管理
+                // 1. 验证外置分层模板库加载（50 套内置模板，9 大清晰分层含「运动控制报文与机器人」）及自定义分层管理
                 string tplDir = MainWindow.LocateTemplatesDirectory();
                 var repo = new TemplateRepository(tplDir);
                 int count = repo.Reload();
                 var cats = repo.GetAllCategories();
-                Assert(count >= 38 && cats.Count >= 8 && cats.Contains("电机与运动控制") && cats.Contains("阀门与过程控制") && cats.Contains("通用算法与统计 (LGF)") && cats.Contains("工业通讯协议"),
+                Assert(count >= 50 && cats.Count >= 9 && cats.Contains("运动控制报文与机器人") && cats.Contains("电机与运动控制") && cats.Contains("阀门与过程控制") && cats.Contains("通用算法与统计 (LGF)") && cats.Contains("工业通讯协议"),
                     $"外置分层模板库加载完整 (模板总数={count}, 分层数={cats.Count}: {string.Join("/", cats)})");
 
                 bool catAdded = repo.AddCategory("测试分层A");
@@ -86,6 +86,22 @@ namespace TiaPlcGen.Desktop
                     swPerf.Stop();
                     Assert(perfIssues.Count == 0 && swPerf.ElapsedMilliseconds < 500,
                         $"高频连续添加 50 台设备 + 150+ 隔离信号并全线校验零卡顿通过 (耗时={swPerf.ElapsedMilliseconds}ms)");
+
+                    // 验证工位/设备零冲突克隆、多步 Undo/Redo 撤销重做及全局快速搜索
+                    var stOrigin = ws.CurrentPlc.SubDevices[1];
+                    ws.PushUndoSnapshot();
+                    var stClone = QuickIoAllocator.CloneStation(ws.CurrentPlc, stOrigin);
+                    ws.CurrentPlc.SubDevices.Add(stClone);
+                    var actClone = QuickIoAllocator.CloneActuator(stClone, stClone.Actuators[0]);
+                    stClone.Actuators.Add(actClone);
+                    bool cloneClean = QuickIoAllocator.ValidateSolution(ws.Solution).Count == 0;
+                    var searchHits = ws.SearchNodes(actClone.SymbolName);
+                    bool searchOk = searchHits.Count >= 1 && searchHits[0].Actuator == actClone;
+                    int stCountAfterClone = ws.CurrentPlc.SubDevices.Count;
+                    bool undoOk = ws.Undo() && ws.CurrentPlc.SubDevices.Count == stCountAfterClone - 1;
+                    bool redoOk = ws.Redo() && ws.CurrentPlc.SubDevices.Count == stCountAfterClone;
+                    Assert(cloneClean && searchOk && undoOk && redoOk,
+                        "工位一键克隆、设备零冲突复制、多步 Undo/Redo 撤销重做与全局秒搜定位全部通过");
                 }
 
                 // 2. 验证外部博途 .scl 文件解析与自定义模板热入库/清理
@@ -304,7 +320,24 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                 Assert(hasSingleLadFb && noDupInScl,
                     "单块级 SCL/LAD 独立混编验证通过（单设备切 LAD 自动输出 FB_CylinderDouble.xml 且不与 SCL 标准库重名）");
 
-                // 9c. 全部 38 套标准模板单块级 LAD 梯形图 XML 全量合成 + 西门子 V21/V17 官方 XSD 逐一严格校验
+                // 9c. 验证 DB_Param_Retain [DB150, RETAIN] 断电保持参数块与 16 点位伺服配方生成
+                var telDemoPlc = SolutionFactory.CreateMinimalStarter().Plcs[0];
+                var telAct = new ActuatorConfig { Name = "V90定位轴", SymbolName = "Axis_V90", TemplateId = "DriveTel111Epos" };
+                telAct.Parameters["jogVel"] = "45.5";
+                QuickIoAllocator.ApplyTemplateSlotsToActuator(telDemoPlc.SubDevices[0], telAct, repo.GetById("DriveTel111Epos"));
+                telDemoPlc.SubDevices[0].Actuators.Add(telAct);
+                var telPreview = ExportPackageService.BuildPreviewFilesForPlc(telDemoPlc, repo.GetTemplateDictionary());
+                var retainFile = telPreview.FirstOrDefault(f => f.FileName.Equals("56_ParamRetain.scl", StringComparison.OrdinalIgnoreCase));
+                bool retainOk = retainFile != null
+                    && retainFile.Content.Contains("DATA_BLOCK \"DB_Param_Retain\"")
+                    && retainFile.Content.Contains("RETAIN")
+                    && retainFile.Content.Contains("posTable : Array[1..16] of Real")
+                    && retainFile.Content.Contains("45.5")
+                    && retainFile.Content.Contains("FUNCTION \"FC_Param_Apply\"");
+                Assert(retainOk && TiaFolderLayout.BuildBlockNumberMap(telDemoPlc)["DB_Param_Retain"] == 150,
+                    "断电保持参数块 DB_Param_Retain [DB150, RETAIN]、伺服16点位配方与 FC_Param_Apply 生成验证通过");
+
+                // 9d. 全部 50 套标准模板单块级 LAD 梯形图 XML 全量合成（含真实 IEC TON 定时器）+ 西门子 V21/V17 官方 XSD 逐一严格校验
                 string allTplLadDirV21 = Path.Combine(Path.GetTempPath(), "TiaPlcGen_AllTemplatesLadV21");
                 string allTplLadDirV17 = Path.Combine(Path.GetTempPath(), "TiaPlcGen_AllTemplatesLadV17");
                 if (Directory.Exists(allTplLadDirV21)) Directory.Delete(allTplLadDirV21, true);

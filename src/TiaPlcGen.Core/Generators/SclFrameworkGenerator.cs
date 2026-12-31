@@ -44,9 +44,10 @@ namespace TiaPlcGen.Core.Generators
             // 4. 工业通讯驱动层（8 大协议统一收口至 FB_Comm_Manager）
             files.Add(TiaFolderLayout.Make("通信驱动", "40_Communication.scl", TiaFolderLayout.BlkComm, false, false, SclCommunicationGenerator.BuildCommunicationScl(project)));
 
-            // 5. 系统组织、模式与集中报警/手自动总控层
+            // 5. 系统组织、模式、集中总控与断电保持参数配方层
             files.Add(TiaFolderLayout.Make("系统·模式管理", "50_SysMode.scl", TiaFolderLayout.BlkSystem, false, false, SclSystemGenerator.BuildSysModeScl()));
             files.Add(TiaFolderLayout.Make("系统·集中报警与手自动总控", "55_CentralCtrl.scl", TiaFolderLayout.BlkSystem, false, false, SclCentralCtrlGenerator.BuildCentralCtrlScl(project, templates)));
+            files.Add(TiaFolderLayout.Make("系统·断电保持参数与点位配方", "56_ParamRetain.scl", TiaFolderLayout.BlkSystem, false, false, SclRetainParamGenerator.BuildRetainParamScl(project, templates)));
             files.Add(TiaFolderLayout.Make("系统·主循环 OB1", "95_OB1_Main.scl", TiaFolderLayout.BlkSystem, false, false, SclSystemGenerator.BuildOb1Scl(project)));
 
             return files;

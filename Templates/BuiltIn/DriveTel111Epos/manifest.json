@@ -1,0 +1,48 @@
+{
+  "Id": "DriveTel111Epos",
+  "Name": "西门子报文111 · EPos伺服定位 (FB_Drive_Tel111_EPos)",
+  "Category": "运动控制报文与机器人",
+  "Description": "S7-1200/1500 带 V90 PN / S210 / G120 / 汇川 PN 伺服的黄金标准报文 111 (PZD 12/12)：全透明源码替代闭源 FB284，支持点动、回零、MDI绝对/相对定位、速度倍率、故障码 PZD10 直读与多点位配方联动。",
+  "SupportedMethods": [ "12/12字标准报文111全解包", "MDI绝对与相对定位", "主动回原点(Homing)", "正反点动与速度倍率", "直读故障码PZD10与警告码PZD11", "联动16点位断电保持配方" ],
+  "FbName": "FB_Drive_Tel111_EPos",
+  "UdtName": "typeMotionTelCtrl",
+  "NonOptimizedByteSize": 32,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.5", "CmdManualHomeBit": "0.2", "StatusHomeBit": "2.3", "StatusWorkBit": "2.4", "StatusErrorBit": "2.2", "ValueByteOffset": 20, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [],
+  "AiSlots": [
+    { "Role": "zsw1", "DisplayName": "报文111输入PZD1(ZSW1)", "Suffix": "ZSW1", "DataType": "Word" },
+    { "Role": "posZsw1", "DisplayName": "报文111输入PZD2(POS_ZSW1)", "Suffix": "PosZsw1", "DataType": "Word" },
+    { "Role": "posZsw2", "DisplayName": "报文111输入PZD3(POS_ZSW2)", "Suffix": "PosZsw2", "DataType": "Word" },
+    { "Role": "xistA", "DisplayName": "报文111输入PZD6-7(实际位置LU)", "Suffix": "ActPosLU", "DataType": "DInt" },
+    { "Role": "nistB", "DisplayName": "报文111输入PZD8-9(实际速度)", "Suffix": "ActVelRaw", "DataType": "DInt" },
+    { "Role": "faultCode", "DisplayName": "报文111输入PZD10(故障代码)", "Suffix": "FaultCode", "DataType": "Int" }
+  ],
+  "AoSlots": [
+    { "Role": "stw1", "DisplayName": "报文111输出PZD1(STW1)", "Suffix": "STW1", "DataType": "Word" },
+    { "Role": "posStw1", "DisplayName": "报文111输出PZD2(POS_STW1)", "Suffix": "PosStw1", "DataType": "Word" },
+    { "Role": "posStw2", "DisplayName": "报文111输出PZD3(POS_STW2)", "Suffix": "PosStw2", "DataType": "Word" },
+    { "Role": "override", "DisplayName": "报文111输出PZD5(速度倍率4000h)", "Suffix": "Override", "DataType": "Word" },
+    { "Role": "mdiPos", "DisplayName": "报文111输出PZD6-7(目标位置LU)", "Suffix": "TarPosLU", "DataType": "DInt" },
+    { "Role": "mdiVel", "DisplayName": "报文111输出PZD8-9(目标速度)", "Suffix": "TarVelLU", "DataType": "DInt" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_zsw1", "Section": "Input", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "zsw1" },
+    { "PinName": "i_posZsw1", "Section": "Input", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "posZsw1" },
+    { "PinName": "i_posZsw2", "Section": "Input", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "posZsw2" },
+    { "PinName": "i_xistA", "Section": "Input", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "xistA" },
+    { "PinName": "i_nistB", "Section": "Input", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "nistB" },
+    { "PinName": "i_faultCode", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "faultCode" },
+    { "PinName": "i_luPerMm", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "1000.0" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotionTelCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_stw1", "Section": "Output", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "stw1" },
+    { "PinName": "o_posStw1", "Section": "Output", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "posStw1" },
+    { "PinName": "o_posStw2", "Section": "Output", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "posStw2" },
+    { "PinName": "o_override", "Section": "Output", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "override" },
+    { "PinName": "o_mdiPos", "Section": "Output", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "mdiPos" },
+    { "PinName": "o_mdiVel", "Section": "Output", "DataType": "DInt", "BindKind": "IoSlot", "SourceKey": "mdiVel" }
+  ]
+}

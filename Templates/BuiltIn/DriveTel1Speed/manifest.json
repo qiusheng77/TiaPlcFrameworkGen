@@ -1,0 +1,34 @@
+{
+  "Id": "DriveTel1Speed",
+  "Name": "PROFIdrive 报文1 · 16位速度调速 (FB_Drive_Tel1)",
+  "Category": "运动控制报文与机器人",
+  "Description": "西门子 PROFIdrive 标准报文 1 (PZD 2/2)：纯数据区解耦实现 STW1 (047Eh->047Fh) 启停状态机、4000h 工程转速标定与 ZSW1 故障解析，通吃 G120/V20/国产 PN 变频器。",
+  "SupportedMethods": [ "STW1 047Eh->047Fh标准启停", "4000h转速双向标定", "ZSW1状态与故障解码", "正反点动与急停安全切断", "零硬件组态耦合" ],
+  "FbName": "FB_Drive_Tel1",
+  "UdtName": "typeMotorCtrl",
+  "NonOptimizedByteSize": 12,
+  "ErrorStatusField": "error",
+  "DebugOffsets": { "CmdManualWorkBit": "0.0", "CmdManualHomeBit": "0.1", "StatusHomeBit": "2.0", "StatusWorkBit": "2.1", "StatusErrorBit": "2.2", "ValueByteOffset": 8, "ValueDataType": "Real" },
+  "DiSlots": [],
+  "DoSlots": [],
+  "AiSlots": [
+    { "Role": "pzdIn1Zsw1", "DisplayName": "报文1输入PZD1(ZSW1状态字)", "Suffix": "ZSW1", "DataType": "Word" },
+    { "Role": "pzdIn2Nist", "DisplayName": "报文1输入PZD2(实际转速NIST)", "Suffix": "NIST", "DataType": "Int" }
+  ],
+  "AoSlots": [
+    { "Role": "pzdOut1Stw1", "DisplayName": "报文1输出PZD1(STW1控制字)", "Suffix": "STW1", "DataType": "Word" },
+    { "Role": "pzdOut2Nsoll", "DisplayName": "报文1输出PZD2(给定转速NSOLL)", "Suffix": "NSOLL", "DataType": "Int" }
+  ],
+  "PinMappings": [
+    { "PinName": "i_autoMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "autoMode" },
+    { "PinName": "i_manualMode", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "manualMode" },
+    { "PinName": "i_interlockOk", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "eStopOk" },
+    { "PinName": "i_reset", "Section": "Input", "DataType": "Bool", "BindKind": "SystemSignal", "SourceKey": "reset" },
+    { "PinName": "i_zsw1", "Section": "Input", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "pzdIn1Zsw1" },
+    { "PinName": "i_nistA", "Section": "Input", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "pzdIn2Nist" },
+    { "PinName": "i_refSpeedRpm", "Section": "Input", "DataType": "Real", "BindKind": "Constant", "SourceKey": "1500.0" },
+    { "PinName": "iq_ctrl", "Section": "InOut", "DataType": "typeMotorCtrl", "BindKind": "HmiStruct", "SourceKey": "" },
+    { "PinName": "o_stw1", "Section": "Output", "DataType": "Word", "BindKind": "IoSlot", "SourceKey": "pzdOut1Stw1" },
+    { "PinName": "o_nsollA", "Section": "Output", "DataType": "Int", "BindKind": "IoSlot", "SourceKey": "pzdOut2Nsoll" }
+  ]
+}

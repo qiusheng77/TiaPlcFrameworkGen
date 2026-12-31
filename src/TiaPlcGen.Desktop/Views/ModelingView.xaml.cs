@@ -29,6 +29,7 @@ namespace TiaPlcGen.Desktop.Views
         private DispatcherTimer _textDebounceTimer;
 
         private readonly ObservableCollection<UnifiedIoRowVm> _ioRows = new ObservableCollection<UnifiedIoRowVm>();
+        private readonly ObservableCollection<DeviceParamRowVm> _paramRows = new ObservableCollection<DeviceParamRowVm>();
         private List<ProgramTypeOptionVm> _allProgramOptions = new List<ProgramTypeOptionVm>();
         private bool _blockPreviewExpanded = true;
 
@@ -36,6 +37,7 @@ namespace TiaPlcGen.Desktop.Views
         {
             InitializeComponent();
             GridUnifiedIo.ItemsSource = _ioRows;
+            GridDeviceParams.ItemsSource = _paramRows;
             CmbTiaVersion.ItemsSource = Enum.GetValues(typeof(TiaVersion)).Cast<TiaVersion>().ToList();
         }
 
@@ -64,6 +66,40 @@ namespace TiaPlcGen.Desktop.Views
             RefreshPlcSwitcherPills();
             BindSelectedNodeToBottomPanel();
             ScheduleTreeRender();
+            RefreshUndoRedoButtons();
+        }
+
+        public void RefreshUndoRedoButtons()
+        {
+            if (BtnUndo != null) BtnUndo.IsEnabled = _ws?.CanUndo == true;
+            if (BtnRedo != null) BtnRedo.IsEnabled = _ws?.CanRedo == true;
+        }
+
+        private void BtnUndo_Click(object sender, RoutedEventArgs e) => _ws?.Undo();
+        private void BtnRedo_Click(object sender, RoutedEventArgs e) => _ws?.Redo();
+
+        private void TxtGlobalSearch_KeyDown(object sender, KeyEventArgs e)
+        {
+            if (e.Key == Key.Enter) ExecuteGlobalSearch();
+        }
+
+        private void BtnGlobalSearch_Click(object sender, RoutedEventArgs e) => ExecuteGlobalSearch();
+
+        private void ExecuteGlobalSearch()
+        {
+            if (_ws == null || !_ws.HasActiveProject) return;
+            string kw = TxtGlobalSearch?.Text?.Trim();
+            if (string.IsNullOrWhiteSpace(kw)) return;
+
+            var matches = _ws.SearchNodes(kw);
+            if (matches.Count == 0)
+            {
+                _ws.ReportStatus($"未找到包含「{kw}」的工位、设备或隔离信号");
+                return;
+            }
+            _ws.JumpToSearchMatch(matches[0]);
+            if (matches.Count > 1)
+                _ws.ReportStatus($"已定位第 1 / {matches.Count} 条匹配项：{matches[0].DisplayText}");
         }
 
         public void RefreshProgramTypeDropdown()
@@ -305,8 +341,10 @@ namespace TiaPlcGen.Desktop.Views
                 GenerateSequenceBlock = true
             });
 
+            _ws.PushUndoSnapshot();
             _ws.Solution.Plcs.Add(newPlc);
             _ws.SwitchActivePlc(newPlc, ArchSelectedNodeKind.PlcRoot);
+            _ws.NotifySummaryChanged();
             _ws.ReportStatus($"已新增控制器 [{newPlc.ProjectName}]，当前共 {_ws.Solution.Plcs.Count} 台 PLC");
         }
 
@@ -322,8 +360,10 @@ namespace TiaPlcGen.Desktop.Views
                 "确认删除 PLC", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
 
+            _ws.PushUndoSnapshot();
             _ws.Solution.Plcs.Remove(_ws.CurrentPlc);
             _ws.SwitchActivePlc(_ws.Solution.Plcs[0]);
+            _ws.NotifySummaryChanged();
         }
 
         // ==================== 下半框节点联动绑定 ====================
@@ -545,10 +585,17 @@ namespace TiaPlcGen.Desktop.Views
             UpdateFilterPillCounts();
 
             bool showComm = FilterComm.IsChecked == true;
+            bool showParams = FilterParams != null && FilterParams.IsChecked == true;
             PnlCommCards.Visibility = showComm ? Visibility.Visible : Visibility.Collapsed;
-            PnlUnifiedIoTable.Visibility = showComm ? Visibility.Collapsed : Visibility.Visible;
-            PnlAddIoButtons.Visibility = showComm ? Visibility.Collapsed : Visibility.Visible;
+            if (PnlRetainParams != null) PnlRetainParams.Visibility = showParams ? Visibility.Visible : Visibility.Collapsed;
+            PnlUnifiedIoTable.Visibility = (!showComm && !showParams) ? Visibility.Visible : Visibility.Collapsed;
+            PnlAddIoButtons.Visibility = (!showComm && !showParams) ? Visibility.Visible : Visibility.Collapsed;
 
+            if (showParams)
+            {
+                ReloadDeviceRetainParams();
+                return;
+            }
             if (showComm || _ws?.CurrentActuator == null) return;
 
             var act = _ws.CurrentActuator;
@@ -651,6 +698,76 @@ namespace TiaPlcGen.Desktop.Views
         {
             _ws?.NotifySummaryChanged();
             ScheduleDebouncedTextSync();
+        }
+
+        private void ReloadDeviceRetainParams()
+        {
+            _paramRows.Clear();
+            var act = _ws?.CurrentActuator;
+            if (act == null) return;
+            if (act.Parameters == null) act.Parameters = new Dictionary<string, string>();
+            var tpl = !string.IsNullOrWhiteSpace(act.TemplateId) ? _ws.TemplateRepo.GetById(act.TemplateId) : null;
+            string udt = (tpl?.UdtName ?? string.Empty).Trim('"');
+
+            void AddParam(string key, string label, string defVal, string hint)
+            {
+                string cur = act.Parameters.TryGetValue(key, out string v) && !string.IsNullOrWhiteSpace(v) ? v : defVal;
+                _paramRows.Add(new DeviceParamRowVm { Key = key, DisplayName = label, Value = cur, UnitOrHint = hint });
+            }
+
+            if (udt.Equals("typeCylinderCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                AddParam("timeoutSec", "动作超时报警时间", "5", "单位: 秒 (写入 DB_Param_Retain)");
+                AddParam("delayHomeMs", "原位到位防抖延时", "100", "单位: ms");
+                AddParam("delayWorkMs", "动位到位防抖延时", "100", "单位: ms");
+            }
+            else if (udt.Equals("typeMotorCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                AddParam("setSpeedInt", "自动目标频率(0.1Hz)", "250", "例: 250 = 25.0Hz, 500 = 50.0Hz");
+                AddParam("fbkTimeoutSec", "吸合运行反馈超时", "3", "单位: 秒");
+            }
+            else if (udt.Equals("typeMotionTelCtrl", StringComparison.OrdinalIgnoreCase) ||
+                     udt.Equals("typeServoAxisCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                AddParam("jogVel", "手动点动默认速度", "30.0", "单位: mm/s 或 RPM");
+                AddParam("targetVel", "自动默认定位速度", "100.0", "配套 1..16 点位表未填速度时生效");
+                AddParam("torqueLimitPct", "转矩/推力限幅百分比", "100.0", "单位: % (5..300)");
+            }
+            else if (udt.Equals("typeAnalogCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                AddParam("highAlarmLimit", "工程量高限预警值", "90.0", "与工程量程单位一致");
+                AddParam("lowAlarmLimit", "工程量低限预警值", "10.0", "与工程量程单位一致");
+            }
+            else if (udt.Equals("typeProcessCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                AddParam("setPoint", "目标控制设定值", "100.0", "温度℃ / 目标长度mm / 力矩%");
+                AddParam("paramInt", "过程整定辅助参数", "10", "整定周期或系数");
+            }
+            else if (udt.Equals("typeRobotCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                AddParam("overridePct", "机器人默认速度倍率", "80", "范围: 1..100 %");
+                AddParam("cmdTaskId", "默认执行任务号", "1", "CMD_ID 初值");
+            }
+            else
+            {
+                AddParam("timeoutMs", "默认超时时间", "3000", "单位: ms");
+            }
+        }
+
+        private void GridDeviceParams_CellEditEnding(object sender, DataGridCellEditEndingEventArgs e)
+        {
+            var act = _ws?.CurrentActuator;
+            if (act == null) return;
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                if (act.Parameters == null) act.Parameters = new Dictionary<string, string>();
+                foreach (var row in _paramRows)
+                {
+                    if (!string.IsNullOrWhiteSpace(row.Key))
+                        act.Parameters[row.Key] = (row.Value ?? string.Empty).Trim();
+                }
+                _ws.NotifySummaryChanged();
+            }));
         }
 
         // ==================== 单块 / 工位级 SCL & LAD 梯形图切换与右栏实时预览 ====================
@@ -794,6 +911,7 @@ namespace TiaPlcGen.Desktop.Views
                 CodePrefix = prefix,
                 GenerateSequenceBlock = true
             };
+            _ws.PushUndoSnapshot();
             _ws.CurrentPlc.SubDevices.Add(sub);
             _ws.SelectStation(sub);
 
@@ -804,6 +922,27 @@ namespace TiaPlcGen.Desktop.Views
             _ws.ReportStatus($"已新增隔离工位 [{sub.Name}] ({sub.IsolatedIoDbName})");
         }
 
+        private void BtnCloneSubDevice_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.CurrentPlc == null || _ws.CurrentStation == null) return;
+            _ws.PushUndoSnapshot();
+            var cloned = QuickIoAllocator.CloneStation(_ws.CurrentPlc, _ws.CurrentStation);
+            if (cloned == null) return;
+
+            int idx = _ws.CurrentPlc.SubDevices.IndexOf(_ws.CurrentStation);
+            if (idx >= 0 && idx < _ws.CurrentPlc.SubDevices.Count - 1)
+                _ws.CurrentPlc.SubDevices.Insert(idx + 1, cloned);
+            else
+                _ws.CurrentPlc.SubDevices.Add(cloned);
+
+            _ws.SelectStation(cloned);
+            RefreshPlcSwitcherPills();
+            BindSelectedNodeToBottomPanel();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+            _ws.ReportStatus($"已一键克隆工位 [{cloned.Name}]（隔离块 {cloned.IsolatedIoDbName}，含 {cloned.Actuators.Count} 台设备）");
+        }
+
         private void BtnDeleteSubDevice_Click(object sender, RoutedEventArgs e)
         {
             if (_ws?.CurrentPlc == null || _ws.CurrentStation == null) return;
@@ -811,6 +950,7 @@ namespace TiaPlcGen.Desktop.Views
                 "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
                 return;
 
+            _ws.PushUndoSnapshot();
             _ws.CurrentPlc.SubDevices.Remove(_ws.CurrentStation);
             var firstSt = _ws.CurrentPlc.SubDevices.FirstOrDefault();
             var firstAct = firstSt?.Actuators.FirstOrDefault();
@@ -863,6 +1003,7 @@ namespace TiaPlcGen.Desktop.Views
                 SymbolName = sym,
                 TemplateId = "MotorSimple"
             };
+            _ws.PushUndoSnapshot();
             QuickIoAllocator.ApplyTemplateSlotsToActuator(st, act, _ws.TemplateRepo.GetById("MotorSimple"));
             st.Actuators.Add(act);
 
@@ -875,9 +1016,30 @@ namespace TiaPlcGen.Desktop.Views
             _ws.ReportStatus($"已在 [{st.Name}] 下新增设备 [{act.Name}]（隔离映射至 {st.IsolatedIoDbName}）");
         }
 
+        private void BtnCloneActuator_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.CurrentStation == null || _ws.CurrentActuator == null) return;
+            _ws.PushUndoSnapshot();
+            var cloned = QuickIoAllocator.CloneActuator(_ws.CurrentStation, _ws.CurrentActuator);
+            if (cloned == null) return;
+
+            int idx = _ws.CurrentStation.Actuators.IndexOf(_ws.CurrentActuator);
+            if (idx >= 0 && idx < _ws.CurrentStation.Actuators.Count - 1)
+                _ws.CurrentStation.Actuators.Insert(idx + 1, cloned);
+            else
+                _ws.CurrentStation.Actuators.Add(cloned);
+
+            _ws.SelectActuator(_ws.CurrentStation, cloned);
+            BindSelectedNodeToBottomPanel();
+            ScheduleTreeRender();
+            _ws.NotifySummaryChanged();
+            _ws.ReportStatus($"已零冲突复制设备 [{cloned.Name}]（符号名 {cloned.SymbolName}）");
+        }
+
         private void BtnDeleteActuator_Click(object sender, RoutedEventArgs e)
         {
             if (_ws?.CurrentStation == null || _ws.CurrentActuator == null) return;
+            _ws.PushUndoSnapshot();
             _ws.CurrentStation.Actuators.Remove(_ws.CurrentActuator);
             var next = _ws.CurrentStation.Actuators.FirstOrDefault();
             if (next != null) _ws.SelectActuator(_ws.CurrentStation, next);
@@ -902,6 +1064,7 @@ namespace TiaPlcGen.Desktop.Views
             if (_suppressUiEvents || _ws?.CurrentActuator == null) return;
             if (!(CmbProgramType.SelectedItem is ProgramTypeOptionVm opt)) return;
 
+            _ws.PushUndoSnapshot();
             var act = _ws.CurrentActuator;
             act.DiPoints.Clear();
             act.DoPoints.Clear();
