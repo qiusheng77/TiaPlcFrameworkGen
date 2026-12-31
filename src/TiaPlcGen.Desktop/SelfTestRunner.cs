@@ -151,10 +151,13 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                              offsets1[3].DbNumber == 102 && offsets1[3].StartByteOffset == 0;
                 Assert(st1Ok, $"工位独立隔离非优化 DB_HMI_StXX 偏移计算精确 ({string.Join(", ", offsets1.Select(o => o.TiaStartAddress))})");
 
-                // 5. 验证基于本地 HslCommunication 的 C# 上位机通讯代码生成
-                string sdkCode = CSharpSdkCodeGenerator.GenerateS1200HslClientCode(plc1, offsets1);
-                Assert(sdkCode.Contains("SiemensS7Net") && sdkCode.Contains("DB101.0.0") && sdkCode.Contains("DB102.0.0"),
-                    "基于本地 HslCommunication 的多工位独立 DB_HMI_StXX C# 上位机 SDK 生成");
+                // 5. 验证基于本地 HslCommunication 的企业级 C# 高速批量通讯 SDK（整块 DB 轮询 + 256 位精细报警边沿事件 + DB150 配方）
+                string sdkCode = CSharpSdkCodeGenerator.GenerateS1200HslClientCode(plc1, offsets1, repo.GetTemplateDictionary());
+                Assert(sdkCode.Contains("SiemensS7Net") && sdkCode.Contains("PollAllOnce()") &&
+                       sdkCode.Contains("Plc.Read(\"DB100.0\", 42)") && sdkCode.Contains("OnAlarmRaised") &&
+                       sdkCode.Contains("AlarmCatalog") && sdkCode.Contains("WriteRecipeId") &&
+                       sdkCode.Contains("DB101.0.0") && sdkCode.Contains("DB102.0.0"),
+                    "企业级 HslCommunication C# 高速批量 SDK 生成（PollAllOnce 整块读 + 256位报警边沿 + DB150配方）");
 
                 // 6. 验证多 PLC + 集中总控 DB100 + 全部 8 大工业通讯协议的混合模式分层导出
                 sol.TargetTiaVersion = TiaVersion.V21;
@@ -367,6 +370,98 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                     allV21Errs.Count == 0 && allV17Errs.Count == 0
                         ? $"全部 {synthCount} 套标准模板单块 LAD 梯形图 XML 均通过西门子 V21 & V17 官方 XSD Schema 零误差校验！"
                         : $"模板 LAD XSD 校验失败: V21={string.Join("; ", allV21Errs.Take(3))} | V17={string.Join("; ", allV17Errs.Take(3))}");
+
+                // 9e. v0.2.0 验收：整机 Excel (.xlsx) 双向导入导出闭环 + 可选物理地址自动映射（博途变量表 XML + 保持功能块零物理IO隔离）
+                var excelSol = PlcSolutionConfig.CreateSampleSolution();
+                excelSol.Plcs[0].SubDevices[0].Actuators[0].DiPoints[0].PhysicalAddress = "%I0.0";
+                excelSol.Plcs[0].SubDevices[0].Actuators[0].DiPoints[0].PhysicalTagName = "DI_St01_LiftHome";
+                excelSol.Plcs[0].SubDevices[0].Actuators[0].DoPoints[0].PhysicalAddress = "%Q0.0";
+                excelSol.Plcs[0].SubDevices[0].Actuators[0].DoPoints[0].PhysicalTagName = "DO_St01_LiftToHome";
+                string tempXlsxPath = Path.Combine(Path.GetTempPath(), "TiaPlcGen_SelfTest_RoundTrip.xlsx");
+                if (File.Exists(tempXlsxPath)) File.Delete(tempXlsxPath);
+                ExcelProjectIoService.ExportSolutionToExcel(excelSol, repo.GetTemplateDictionary(), tempXlsxPath);
+                var reimportedSol = ExcelProjectIoService.ImportSolutionFromExcelOrCsv(tempXlsxPath, repo.GetTemplateDictionary(), out string importSummary);
+                bool excelRoundTripOk = reimportedSol.Plcs.Count == 2 &&
+                                        reimportedSol.Plcs[0].SubDevices.Count == 2 &&
+                                        reimportedSol.Plcs[0].SubDevices[0].Actuators[0].DiPoints[0].PhysicalAddress == "%I0.0" &&
+                                        reimportedSol.Plcs[0].SubDevices[0].Actuators[0].DoPoints[0].PhysicalAddress == "%Q0.0";
+                Assert(excelRoundTripOk, $"整机 Excel (.xlsx) 双向导出与重建导入闭环通过 ({importSummary})");
+
+                string physOutDir = Path.Combine(Path.GetTempPath(), "TiaPlcGen_SelfTest_PhysMap");
+                if (Directory.Exists(physOutDir)) Directory.Delete(physOutDir, true);
+                var physRes = ExportPackageService.ExportProjectBundle(reimportedSol.Plcs[0], repo.GetTemplateDictionary(), physOutDir);
+                string tagXmlPath = Path.Combine(physOutDir, TiaFolderLayout.XmlRoot, "PlcTags", "PLC_Tags_Physical.xml");
+                string mapSclPath = Directory.GetFiles(physOutDir, "30_St01_IoMap.scl", SearchOption.AllDirectories).First();
+                string devSclPath = Directory.GetFiles(physOutDir, "22_St01_FB_Devices.scl", SearchOption.AllDirectories).First();
+                string mapSclTxt = File.ReadAllText(mapSclPath, Encoding.UTF8);
+                string devSclTxt = File.ReadAllText(devSclPath, Encoding.UTF8);
+                Assert(File.Exists(tagXmlPath) && File.ReadAllText(tagXmlPath, Encoding.UTF8).Contains("SW.Tags.PlcTagTable") &&
+                       mapSclTxt.Contains("\"DI_St01_LiftHome\"") && mapSclTxt.Contains("%I0.0") &&
+                       mapSclTxt.Contains("\"DO_St01_LiftToHome\"") && mapSclTxt.Contains("%Q0.0") &&
+                       !physicalIoRegex.IsMatch(devSclTxt),
+                    "可选物理地址自动映射通过（自动生成 PLC_Tags_Physical.xml 与编译即用 MapIn/Out，且功能块保持 100% 物理 IO 隔离）");
+
+                // 9f. v0.2.0 验收：工位开机三件套（FC_StXX_Interlock + FB_StXX_Homing + FB_StXX_Sequence 暂停与防卡滞看门狗）
+                string homeInterlockPath = Directory.GetFiles(physOutDir, "23b_St01_HomingAndInterlock.scl", SearchOption.AllDirectories).First();
+                string seqSclPath = Directory.GetFiles(physOutDir, "23_St01_FB_Sequence.scl", SearchOption.AllDirectories).First();
+                string ob1SclPath = Directory.GetFiles(physOutDir, "95_OB1_Main.scl", SearchOption.AllDirectories).First();
+                string homeInterlockTxt = File.ReadAllText(homeInterlockPath, Encoding.UTF8);
+                string seqSclTxt = File.ReadAllText(seqSclPath, Encoding.UTF8);
+                string ob1SclTxt = File.ReadAllText(ob1SclPath, Encoding.UTF8);
+                Assert(homeInterlockTxt.Contains("FUNCTION \"FC_St01_Interlock\"") &&
+                       homeInterlockTxt.Contains("FUNCTION_BLOCK \"FB_St01_Homing\"") &&
+                       seqSclTxt.Contains("instStepWatchdog") && seqSclTxt.Contains("i_pause") &&
+                       ob1SclTxt.Contains("\"FC_St01_Interlock\"(") && ob1SclTxt.Contains("\"DB_Inst_St01_Homing\"("),
+                    "工位开机三件套（安全互锁 FC_Interlock + 一键回原 FB_Homing + 步序暂停与防卡滞超时看门狗）及 OB1 接线通过");
+
+                // 9g. v0.2.0 验收：Round-Trip 受保护用户代码区无损增量合并（二次加设备重导 100% 保留手写工艺代码）
+                string customSeqMarker = "// [工程师手写核心工艺] 扫码校验与上料放行逻辑_V030_KEEP";
+                string customMapMarker = "// [工程师手写物理扩展] 特殊安全光幕联动_V030_KEEP";
+                File.WriteAllText(seqSclPath,
+                    seqSclTxt.Replace("// <USER-CODE-START: St01_AutoSteps>\r\n", "// <USER-CODE-START: St01_AutoSteps>\r\n                " + customSeqMarker + "\r\n")
+                             .Replace("// <USER-CODE-START: St01_AutoSteps>\n", "// <USER-CODE-START: St01_AutoSteps>\n                " + customSeqMarker + "\n"),
+                    new UTF8Encoding(false));
+                File.WriteAllText(mapSclPath,
+                    mapSclTxt.Replace("// <USER-CODE-START: St01_MapIn_Custom>\r\n", "// <USER-CODE-START: St01_MapIn_Custom>\r\n    " + customMapMarker + "\r\n")
+                             .Replace("// <USER-CODE-START: St01_MapIn_Custom>\n", "// <USER-CODE-START: St01_MapIn_Custom>\n    " + customMapMarker + "\n"),
+                    new UTF8Encoding(false));
+                var extraAct = new ActuatorConfig { Name = "新增阻挡气缸", SymbolName = "Cyl_Stopper_New", TemplateId = "CylinderSingle" };
+                QuickIoAllocator.ApplyTemplateSlotsToActuator(reimportedSol.Plcs[0].SubDevices[0], extraAct, repo.GetById("CylinderSingle"));
+                reimportedSol.Plcs[0].SubDevices[0].Actuators.Add(extraAct);
+                var reExportRes = ExportPackageService.ExportProjectBundle(reimportedSol.Plcs[0], repo.GetTemplateDictionary(), physOutDir);
+                string mergedSeqTxt = File.ReadAllText(seqSclPath, Encoding.UTF8);
+                string mergedMapTxt = File.ReadAllText(mapSclPath, Encoding.UTF8);
+                Assert(mergedSeqTxt.Contains(customSeqMarker) && mergedMapTxt.Contains(customMapMarker) &&
+                       mergedMapTxt.Contains("Cyl_Stopper_New") &&
+                       reExportRes.DiffSummary.SmartMergedCount >= 1 && reExportRes.DiffSummary.TotalPreservedRegions >= 2,
+                    $"Round-Trip 受保护用户代码区无损合并通过 ({reExportRes.DiffSummary.BuildConciseReport()})");
+
+                // 9h. v0.3.0 验收：256 位精细离散报警目录 + 威纶通 EasyBuilder Pro 绝对地址标签库与报警包联产
+                var alarmList = AlarmCatalogService.BuildAlarmCatalog(plc1, repo.GetTemplateDictionary());
+                bool bigEndianBit0Ok = alarmList.Count >= 10 &&
+                                       alarmList[0].BitIndex == 0 &&
+                                       alarmList[0].S7AbsoluteBitAddress == "DB100.DBX11.0" &&
+                                       alarmList[0].HslBitAddress == "DB100.11.0";
+                var wtPkg = solExport.PlcBundles[0].WeintekPackage;
+                var wtXlsxRows = wtPkg != null && File.Exists(wtPkg.AlarmXlsxPath)
+                    ? SimpleXlsxCodec.ReadFirstSheetRows(wtPkg.AlarmXlsxPath)
+                    : new List<List<string>>();
+                bool wtTagCsvOk = wtPkg != null && File.Exists(wtPkg.TagCsvPath) &&
+                                  File.ReadAllText(wtPkg.TagCsvPath, Encoding.UTF8).Contains("SYS_CmdHomeAll") &&
+                                  File.ReadAllText(wtPkg.TagCsvPath, Encoding.UTF8).Contains("RECIPE_CurrentId");
+                Assert(bigEndianBit0Ok && wtPkg != null && wtTagCsvOk && wtXlsxRows.Count == alarmList.Count + 1,
+                    $"256位精细报警 (首条={alarmList[0].S7AbsoluteBitAddress}, 共{alarmList.Count}条) 与威纶通联产包 (标签={wtPkg?.TagCount}, 报警表={wtXlsxRows.Count - 1}行) 验证通过");
+
+                // 9i. 隐私与联系标记审计：确保全部生成代码、模板与品牌常量均使用新邮箱标记且不含旧即时通讯号
+                bool brandOk = AppBranding.SupportTag == "技术支持-联系qiuqi19491001@gmail-齐" &&
+                               sdkCode.Contains(AppBranding.SupportTag) &&
+                               !sdkCode.Contains("联系QQ:") &&
+                               !centralScl.Contains("联系QQ:");
+                bool noLegacyContactInTemplates = repo.GetAllTemplates().All(t =>
+                    !(t.FbSclContent ?? string.Empty).Contains("联系QQ:") &&
+                    !(t.Description ?? string.Empty).Contains("联系QQ:"));
+                Assert(brandOk && noLegacyContactInTemplates,
+                    $"隐私联系标记审计通过（全量统一为 {AppBranding.SupportTag}，无旧联系方式残留）");
 
                 // 10. 验证本机多版本博途环境探测及 V21 Openness 分层生成块重载 API
                 var portals = TiaEnvironmentDetector.DetectInstalledPortals();

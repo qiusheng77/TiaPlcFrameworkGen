@@ -2,7 +2,7 @@
   "Id": "CommModbusTcpServer",
   "Name": "以太网 Modbus TCP 服务器 (FB_Comm_ModbusTcpServer)",
   "Category": "工业通讯协议",
-  "Description": "S7-1200 作为 Modbus TCP Server 监听端口 502，向 MES、SCADA、第三方 PLC 或触摸屏开放保持寄存器数据区。技术支持-联系QQ:1569491335-齐",
+  "Description": "S7-1200 作为 Modbus TCP Server 监听端口 502，向 MES、SCADA、第三方 PLC 或触摸屏开放保持寄存器数据区。技术支持-联系qiuqi19491001@gmail-齐",
   "IsBuiltIn": true,
   "IsCommProtocol": true,
   "SupportedMethods": [

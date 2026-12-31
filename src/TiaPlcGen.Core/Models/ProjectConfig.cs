@@ -372,6 +372,10 @@ namespace TiaPlcGen.Core.Models
 
         public string DataType { get; set; } = "Bool";
         public string Comment { get; set; } = string.Empty;
+        /// <summary>可选：现场物理地址（如 %I0.0 / %Q0.1 / %IW64）；留空则纯逻辑隔离不绑定实际硬件，填了则自动生成博途变量表及 FC_Map 映射代码</summary>
+        public string PhysicalAddress { get; set; } = string.Empty;
+        /// <summary>可选：现场物理 PLC 变量名（如 I_Cyl_Home）；留空且填写了物理地址时自动按 IO_{FieldName} 生成</summary>
+        public string PhysicalTagName { get; set; } = string.Empty;
         public bool InvertSignal { get; set; }
         public double ScaleMin { get; set; } = 0.0;
         public double ScaleMax { get; set; } = 100.0;

@@ -428,21 +428,52 @@ namespace TiaPlcGen.Desktop.Views
                 RefreshOnlineDebugTable();
         }
 
+        private void BtnExportWeintek_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.CurrentPlc == null) return;
+            string baseDir = UserSettingsService.PickFolder($"选择 [{_ws.CurrentPlc.ProjectName}] 威纶通 EasyBuilder Pro 联产包输出目录", _ws.Settings.LastExportBundleDir);
+            if (string.IsNullOrWhiteSpace(baseDir)) return;
+
+            try
+            {
+                string outDir = Path.Combine(baseDir, $"Weintek_{TiaFolderLayout.SafeFolder(_ws.CurrentPlc.ProjectName)}");
+                var wt = WeintekHmiExporter.ExportWeintekPackage(_ws.CurrentPlc, _ws.TemplateRepo.GetTemplateDictionary(), outDir);
+                _ws.ReportStatus($"已导出威纶通联产包（{wt.TagCount} 个标签 / {wt.AlarmCount} 条精细报警）至 {outDir}");
+                if (MessageBox.Show(Window.GetWindow(this),
+                    $"威纶通 EasyBuilder Pro 联产包已导出完成！\n\n" +
+                    $"• 地址标签库 CSV：{wt.TagCount} 个绝对地址标签（含 DB100 总控 + DB150 配方 + 各工位 DB_HMI_StXX）\n" +
+                    $"• 精细事件报警表：{wt.AlarmCount} 条中文离散报警（.xlsx + .csv）\n\n" +
+                    $"输出目录:\n{outDir}\n\n是否立即打开输出文件夹？",
+                    "威纶通联产导出成功", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                {
+                    Process.Start("explorer.exe", outDir);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(Window.GetWindow(this), "导出威纶通联产包失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
         private void BtnExportCSharpSdk_Click(object sender, RoutedEventArgs e)
         {
             if (_ws?.CurrentPlc == null) return;
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                Title = $"导出 [{_ws.CurrentPlc.ProjectName}] 的 HslCommunication C# 上位机通讯类",
+                Title = $"导出 [{_ws.CurrentPlc.ProjectName}] 的企业级 HslCommunication C# 高速批量通讯 SDK",
                 FileName = $"{QuickIoAllocator.SanitizeIdentifier(_ws.CurrentPlc.ProjectName)}_Client.Generated.cs",
                 Filter = "C# 源代码 (*.cs)|*.cs"
             };
             if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
 
-            var offsets = S7DbOffsetCalculator.CalculateHmiDbOffsets(_ws.CurrentPlc, _ws.TemplateRepo.GetTemplateDictionary());
-            string code = CSharpSdkCodeGenerator.GenerateS1200HslClientCode(_ws.CurrentPlc, offsets);
+            var templates = _ws.TemplateRepo.GetTemplateDictionary();
+            var offsets = S7DbOffsetCalculator.CalculateHmiDbOffsets(_ws.CurrentPlc, templates);
+            var alarms = AlarmCatalogService.BuildAlarmCatalog(_ws.CurrentPlc, templates);
+            string code = CSharpSdkCodeGenerator.GenerateS1200HslClientCode(_ws.CurrentPlc, offsets, templates);
             File.WriteAllText(dlg.FileName, code, new UTF8Encoding(false));
-            MessageBox.Show(Window.GetWindow(this), $"已导出配套 C# 上位机通讯代码至：\n{dlg.FileName}", "导出成功", MessageBoxButton.OK, MessageBoxImage.Information);
+            MessageBox.Show(Window.GetWindow(this),
+                $"已导出企业级 C# 高速批量通讯 SDK（整块 DB 单次读取 PollAllOnce + {alarms.Count} 条 256 位精细报警边沿事件 + DB150 配方读写）至：\n{dlg.FileName}",
+                "C# 高速 SDK 导出成功", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         private void BtnTestModbusTcp_Click(object sender, RoutedEventArgs e)

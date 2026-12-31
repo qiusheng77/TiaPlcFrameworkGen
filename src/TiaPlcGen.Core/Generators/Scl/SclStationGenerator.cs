@@ -91,6 +91,7 @@ namespace TiaPlcGen.Core.Generators.Scl
         public static string BuildStationIoMapScl(SubDeviceConfig sub)
         {
             string db = TiaFolderLayout.IoDbName(sub);
+            string p = TiaFolderLayout.Prefix(sub);
             var sb = new StringBuilder();
 
             sb.AppendLine($"FUNCTION \"{TiaFolderLayout.MapInFcName(sub)}\" : Void");
@@ -99,7 +100,7 @@ namespace TiaPlcGen.Core.Generators.Scl
             sb.AppendLine("BEGIN");
             sb.AppendLine("   // =============================================================================");
             sb.AppendLine($"   // [{sub.Name}] 输入映射：现场实际输入 → 隔离映射块 \"{db}\" | {AppBranding.SupportTag}");
-            sb.AppendLine("   // 现场接线确定后取消注释，将右侧替换为实际硬件变量或地址即可（二次生成不覆盖）");
+            sb.AppendLine("   // 已在点表填写物理地址的信号已自动生成映射代码；未填地址的信号保留注释占位。");
             sb.AppendLine("   // =============================================================================");
             bool anyIn = false;
             foreach (var act in sub.Actuators)
@@ -109,9 +110,25 @@ namespace TiaPlcGen.Core.Generators.Scl
                 anyIn = true;
                 sb.AppendLine($"   // ---- {act.Name} ({act.SymbolName}) ----");
                 foreach (var pt in pts)
-                    sb.AppendLine($"   // {TiaFolderLayout.AccessPath(sub, pt)} := \"实际输入\";   // {pt.Comment}");
+                {
+                    if (!string.IsNullOrWhiteSpace(pt.PhysicalAddress))
+                    {
+                        string tagName = TiaTagTableXmlGenerator.ResolvePhysicalTagName(sub, pt);
+                        string addr = TiaTagTableXmlGenerator.NormalizePhysicalAddress(pt.PhysicalAddress, pt.Direction);
+                        string rhs = (pt.InvertSignal && pt.Direction == IoDirection.DI) ? $"NOT \"{tagName}\"" : $"\"{tagName}\"";
+                        sb.AppendLine($"   {TiaFolderLayout.AccessPath(sub, pt)} := {rhs};   // [{addr}] {pt.Comment}");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"   // {TiaFolderLayout.AccessPath(sub, pt)} := \"实际输入\";   // {pt.Comment}");
+                    }
+                }
             }
             if (!anyIn) sb.AppendLine("   // 本工位模块暂无输入信号");
+            sb.AppendLine();
+            sb.AppendLine($"   // <USER-CODE-START: {p}_MapIn_Custom>");
+            sb.AppendLine("   // 可在此区补充自定义现场输入映射或驱动器报文读入 (DPRD_DAT)，二次重新生成时 100% 自动保留！");
+            sb.AppendLine($"   // <USER-CODE-END: {p}_MapIn_Custom>");
             sb.AppendLine("END_FUNCTION");
             sb.AppendLine();
 
@@ -121,7 +138,6 @@ namespace TiaPlcGen.Core.Generators.Scl
             sb.AppendLine("BEGIN");
             sb.AppendLine("   // =============================================================================");
             sb.AppendLine($"   // [{sub.Name}] 输出映射：隔离映射块 \"{db}\" → 现场实际输出 | {AppBranding.SupportTag}");
-            sb.AppendLine("   // 取消注释并将左侧替换为现场实际硬件变量或地址即可");
             sb.AppendLine("   // =============================================================================");
             bool anyOut = false;
             foreach (var act in sub.Actuators)
@@ -131,9 +147,27 @@ namespace TiaPlcGen.Core.Generators.Scl
                 anyOut = true;
                 sb.AppendLine($"   // ---- {act.Name} ({act.SymbolName}) ----");
                 foreach (var pt in pts)
-                    sb.AppendLine($"   // \"实际输出\" := {TiaFolderLayout.AccessPath(sub, pt)};   // {pt.Comment}");
+                {
+                    if (!string.IsNullOrWhiteSpace(pt.PhysicalAddress))
+                    {
+                        string tagName = TiaTagTableXmlGenerator.ResolvePhysicalTagName(sub, pt);
+                        string addr = TiaTagTableXmlGenerator.NormalizePhysicalAddress(pt.PhysicalAddress, pt.Direction);
+                        string valExpr = (pt.InvertSignal && pt.Direction == IoDirection.DO)
+                            ? $"NOT {TiaFolderLayout.AccessPath(sub, pt)}"
+                            : TiaFolderLayout.AccessPath(sub, pt);
+                        sb.AppendLine($"   \"{tagName}\" := {valExpr};   // [{addr}] {pt.Comment}");
+                    }
+                    else
+                    {
+                        sb.AppendLine($"   // \"实际输出\" := {TiaFolderLayout.AccessPath(sub, pt)};   // {pt.Comment}");
+                    }
+                }
             }
             if (!anyOut) sb.AppendLine("   // 本工位模块暂无输出信号");
+            sb.AppendLine();
+            sb.AppendLine($"   // <USER-CODE-START: {p}_MapOut_Custom>");
+            sb.AppendLine("   // 可在此区补充自定义现场输出映射或驱动器报文写出 (DPWR_DAT)，二次重新生成时 100% 自动保留！");
+            sb.AppendLine($"   // <USER-CODE-END: {p}_MapOut_Custom>");
             sb.AppendLine("END_FUNCTION");
             return sb.ToString();
         }
@@ -206,42 +240,67 @@ BEGIN
         {
             string prefix = TiaFolderLayout.Prefix(sub);
             var sb = new StringBuilder();
-            sb.Append(TiaFolderLayout.BuildSclHeader($"工位模块工艺步序块 FB_{prefix}_Sequence | {sub.Name} | 用户工艺区 (重新生成时保留)"));
+            sb.Append(TiaFolderLayout.BuildSclHeader($"工位模块工艺自动步序块 FB_{prefix}_Sequence | {sub.Name} | 含单步/暂停/超时报警与受保护用户区"));
             sb.AppendLine($"FUNCTION_BLOCK \"FB_{prefix}_Sequence\"");
             sb.AppendLine("{ S7_Optimized_Access := 'TRUE' }");
             sb.AppendLine("VERSION : 0.1");
             sb.AppendLine(@"   VAR_INPUT 
-      i_autoMode : Bool;
-      i_start : Bool;
-      i_stop : Bool;
-      i_reset : Bool;
-      i_stationError : Bool;
+      i_autoMode : Bool;      // 本工位有效自动模式
+      i_start : Bool;         // 自动启动请求
+      i_stop : Bool;          // 自动停止请求
+      i_pause : Bool;         // 暂停保持 (TRUE=暂停在当前步)
+      i_reset : Bool;         // 故障复位
+      i_homed : Bool;         // 本工位已完成回原点 (安全前提)
+      i_stationError : Bool;  // 本工位设备综合报警
    END_VAR
    VAR_OUTPUT 
-      o_stepNumber : Int;
-      o_running : Bool;
+      o_stepNumber : Int;     // 当前工艺步号
+      o_running : Bool;       // 自动循环运行中
+      o_stepError : Bool;     // 单步卡滞超时报警
    END_VAR
    VAR 
       statStep : Int := 0;
+      statLastStep : Int := -1;
       instStepTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instStepWatchdog {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
    END_VAR
 BEGIN
-   REGION 01_故障或退出自动时复位步序
+   REGION 01_故障复位与退自动安全保护
+      IF #i_reset THEN
+         #o_stepError := FALSE;
+      END_IF;
+
       IF NOT #i_autoMode OR #i_stationError THEN
          #statStep := 0;
          #o_running := FALSE;
       END_IF;
    END_REGION
 
-   REGION 02_工艺步序状态机
+   REGION 02_单步防卡滞超时看门狗 (运行态停在同一工艺步超过设定秒数则报警)
+      #instStepWatchdog(
+         IN := #o_running AND NOT #i_pause AND (#statStep > 0) AND (#statStep = #statLastStep),
+         PT := T#30S
+      );
+      IF #instStepWatchdog.Q THEN
+         #o_stepError := TRUE;
+      END_IF;
+      #statLastStep := #statStep;
+   END_REGION
+
+   REGION 03_核心工艺自动步序状态机 (二次生成 100% 保留以下保护区内手写代码)
+      IF #i_pause THEN
+         RETURN;
+      END_IF;
+
+      // <USER-CODE-START: " + prefix + @"_AutoSteps>
       CASE #statStep OF
-         0: // 待机
+         0: // 待机等待启动 (要求回原完成且无故障)
             #o_running := FALSE;
-            IF #i_autoMode AND #i_start AND NOT #i_stationError THEN
+            IF #i_autoMode AND #i_start AND #i_homed AND NOT #i_stationError AND NOT #o_stepError THEN
                #statStep := 10;
             END_IF;
 
-         10: // 示例步");
+         10: // 工艺第 1 步（工程师在此编写工位核心动作）");
 
             var firstAct = sub.Actuators.FirstOrDefault(a => !string.IsNullOrWhiteSpace(a.TemplateId) && templates.ContainsKey(a.TemplateId));
             if (firstAct != null)
@@ -250,12 +309,12 @@ BEGIN
                 sb.AppendLine($"            // 例: \"DB_HMI_{prefix}\".{sym}.cmdAutoWork := TRUE;   // 操作 [{firstAct.Name}]");
             }
 
-            sb.AppendLine(@"            #o_running := TRUE;
+            sb.AppendLine($@"            #o_running := TRUE;
             IF #i_stop THEN
                #statStep := 0;
             END_IF;
 
-         20:
+         20: // 工艺第 2 步
             IF #i_stop THEN
                #statStep := 0;
             ELSE
@@ -265,9 +324,130 @@ BEGIN
          ELSE
             #statStep := 0;
       END_CASE;
+      // <USER-CODE-END: {prefix}_AutoSteps>
 
       #o_stepNumber := #statStep;
    END_REGION
+END_FUNCTION_BLOCK");
+            return sb.ToString();
+        }
+
+        /// <summary>
+        /// 生成工位工艺起手配套件：FC_StXX_Interlock (防撞互锁入口) + FB_StXX_Homing (标准一键回原状态机)
+        /// </summary>
+        public static string BuildStationHomingAndInterlockScl(SubDeviceConfig sub, IDictionary<string, ActuatorTemplate> templates)
+        {
+            string prefix = TiaFolderLayout.Prefix(sub);
+            string hmiDb = TiaFolderLayout.HmiDbName(sub);
+            var sb = new StringBuilder();
+            sb.Append(TiaFolderLayout.BuildSclHeader($"工位防撞互锁 {TiaFolderLayout.InterlockFcName(sub)} + 一键回原步序 FB_{prefix}_Homing | {sub.Name}"));
+
+            // 1. FC_StXX_Interlock
+            sb.AppendLine($@"FUNCTION ""{TiaFolderLayout.InterlockFcName(sub)}"" : Bool
+{{ S7_Optimized_Access := 'TRUE' }}
+VERSION : 0.1
+   VAR_INPUT 
+      i_eStopOk : Bool;       // 全线急停正常
+   END_VAR
+   VAR_TEMP 
+      tempSafeOk : Bool;
+   END_VAR
+BEGIN
+   #tempSafeOk := #i_eStopOk;
+
+   // <USER-CODE-START: {prefix}_Interlock>
+   // 在此编写本工位气缸/伺服/机器人之间的防撞安全前提，二次重新生成 100% 保留：
+   // 例: IF NOT ""{hmiDb}"".Cyl_01.atHome THEN #tempSafeOk := FALSE; END_IF;
+   // <USER-CODE-END: {prefix}_Interlock>
+
+   ""{TiaFolderLayout.InterlockFcName(sub)}"" := #tempSafeOk;
+END_FUNCTION
+");
+
+            // 2. FB_StXX_Homing
+            sb.AppendLine($@"FUNCTION_BLOCK ""FB_{prefix}_Homing""
+{{ S7_Optimized_Access := 'TRUE' }}
+VERSION : 0.1
+   VAR_INPUT 
+      i_cmdHome : Bool;       // 启动回原点脉冲/信号 (集中或单工位触发)
+      i_eStopOk : Bool;       // 急停正常
+      i_reset : Bool;         // 故障复位
+      i_stationError : Bool;  // 本工位设备故障
+   END_VAR
+   VAR_OUTPUT 
+      o_homed : Bool;         // 本工位回原点完成标志
+      o_homing : Bool;        // 正在回原点执行中
+      o_homeError : Bool;     // 回原点超时报警
+      o_homeStep : Int;       // 当前回原步号
+   END_VAR
+   VAR 
+      statStep : Int := 0;
+      instHomeTimeout {{InstructionName := 'TON_TIME'; LibVersion := '1.0'}} : TON_TIME;
+   END_VAR
+BEGIN
+   IF #i_reset THEN
+      #o_homeError := FALSE;
+   END_IF;
+
+   IF NOT #i_eStopOk OR #i_stationError THEN
+      #statStep := 0;
+      #o_homing := FALSE;
+      #o_homed := FALSE;
+   END_IF;
+
+   // <USER-CODE-START: {prefix}_HomingSteps>
+   CASE #statStep OF
+      0: // 待机等待一键回原命令
+         #o_homing := FALSE;
+         IF #i_cmdHome AND #i_eStopOk AND NOT #i_stationError AND NOT #o_homeError THEN
+            #o_homed := FALSE;
+            #o_homing := TRUE;
+            #statStep := 10;
+         END_IF;
+
+      10: // 第 1 阶段：气缸/夹爪先缩回安全原位（防撞！）");
+            foreach (var act in sub.Actuators)
+            {
+                if (!string.IsNullOrWhiteSpace(act.TemplateId) && templates.TryGetValue(act.TemplateId, out var tpl) &&
+                    string.Equals(tpl.UdtName, "typeCylinderCtrl", StringComparison.OrdinalIgnoreCase))
+                {
+                    string sym = QuickIoAllocator.SanitizeIdentifier(act.SymbolName);
+                    sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdAutoWork := FALSE;   // [{act.Name}] 回原位");
+                }
+            }
+            sb.AppendLine($@"         #statStep := 20;
+
+      20: // 第 2 阶段：伺服轴 / 运动报文轴 / 机器人回原点");
+            foreach (var act in sub.Actuators)
+            {
+                if (!string.IsNullOrWhiteSpace(act.TemplateId) && templates.TryGetValue(act.TemplateId, out var tpl) &&
+                    (string.Equals(tpl.UdtName, "typeMotionTelCtrl", StringComparison.OrdinalIgnoreCase) ||
+                     string.Equals(tpl.UdtName, "typeServoAxisCtrl", StringComparison.OrdinalIgnoreCase)))
+                {
+                    string sym = QuickIoAllocator.SanitizeIdentifier(act.SymbolName);
+                    sb.AppendLine($"         // 例: \"{hmiDb}\".{sym}.cmdHome := TRUE;   // [{act.Name}] 回原点");
+                }
+            }
+            sb.AppendLine($@"         #statStep := 99;
+
+      99: // 回原点全部完成
+         #o_homing := FALSE;
+         #o_homed := TRUE;
+         #statStep := 0;
+
+      ELSE
+         #statStep := 0;
+   END_CASE;
+   // <USER-CODE-END: {prefix}_HomingSteps>
+
+   #instHomeTimeout(IN := #o_homing, PT := T#20S);
+   IF #instHomeTimeout.Q THEN
+      #o_homeError := TRUE;
+      #o_homing := FALSE;
+      #statStep := 0;
+   END_IF;
+
+   #o_homeStep := #statStep;
 END_FUNCTION_BLOCK");
             return sb.ToString();
         }
@@ -282,6 +462,14 @@ END_FUNCTION_BLOCK");
 VERSION : 0.1
 NON_RETAIN
 ""FB_{p}_Devices""
+BEGIN
+END_DATA_BLOCK
+
+DATA_BLOCK ""{TiaFolderLayout.HomingInstDbName(sub)}""
+{{ S7_Optimized_Access := 'TRUE' }}
+VERSION : 0.1
+NON_RETAIN
+""FB_{p}_Homing""
 BEGIN
 END_DATA_BLOCK");
 

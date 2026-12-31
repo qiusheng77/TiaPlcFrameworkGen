@@ -154,19 +154,28 @@ BEGIN
       ""DB_Inst_SysMode""(iq_sys := ""DB_Sys"".sys);
    END_REGION
 
-   REGION 03_工位模块调度");
+   REGION 03_工位模块调度 (互锁 -> 一键回原 -> 自动步序 -> 设备驱动)");
             foreach (var sub in project.SubDevices)
             {
                 string p = TiaFolderLayout.Prefix(sub);
                 string devInstDb = TiaFolderLayout.DevicesInstDbName(sub);
+                string homeInstDb = TiaFolderLayout.HomingInstDbName(sub);
                 string seqInstDb = TiaFolderLayout.SequenceInstDbName(sub);
+                sb.AppendLine($@"      ""{homeInstDb}""(
+         i_cmdHome      := ""DB_CentralCtrl"".Mode.cmdHomeAll,
+         i_eStopOk      := ""{TiaFolderLayout.InterlockFcName(sub)}""(i_eStopOk := ""DB_Sys"".sys.eStopOk),
+         i_reset        := ""DB_Sys"".sys.cmdReset,
+         i_stationError := ""{devInstDb}"".o_stationError
+      );");
                 if (sub.GenerateSequenceBlock)
                 {
                     sb.AppendLine($@"      ""{seqInstDb}""(
          i_autoMode     := ""DB_CentralCtrl"".Auto.{p}.effAuto,
          i_start        := ""DB_CentralCtrl"".Auto.{p}.effStart,
          i_stop         := ""DB_CentralCtrl"".Auto.{p}.effStop,
+         i_pause        := ""DB_CentralCtrl"".Mode.cmdPause,
          i_reset        := ""DB_Sys"".sys.cmdReset,
+         i_homed        := ""{homeInstDb}"".o_homed,
          i_stationError := ""{devInstDb}"".o_stationError
       );");
                 }
@@ -174,7 +183,7 @@ BEGIN
          i_autoMode     := ""DB_Sys"".sys.inAutoMode,
          i_manualMode   := ""DB_Sys"".sys.inManualMode,
          i_reset        := ""DB_Sys"".sys.cmdReset,
-         i_eStopOk      := ""DB_Sys"".sys.eStopOk
+         i_eStopOk      := ""{TiaFolderLayout.InterlockFcName(sub)}""(i_eStopOk := ""DB_Sys"".sys.eStopOk)
       );");
             }
             sb.AppendLine(@"   END_REGION

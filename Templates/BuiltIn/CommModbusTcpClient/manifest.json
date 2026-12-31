@@ -2,7 +2,7 @@
   "Id": "CommModbusTcpClient",
   "Name": "以太网 Modbus TCP 客户端 (FB_Comm_Ethernet)",
   "Category": "工业通讯协议",
-  "Description": "S7-1200 作为 Modbus TCP Client 主动读写第三方仪表/变频器/视觉/机器人，自动配置 TCON_IP_v4 与 MB_CLIENT。技术支持-联系QQ:1569491335-齐",
+  "Description": "S7-1200 作为 Modbus TCP Client 主动读写第三方仪表/变频器/视觉/机器人，自动配置 TCON_IP_v4 与 MB_CLIENT。技术支持-联系qiuqi19491001@gmail-齐",
   "IsBuiltIn": true,
   "IsCommProtocol": true,
   "SupportedMethods": [

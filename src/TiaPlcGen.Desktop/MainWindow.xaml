@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:TiaPlcGen.Desktop.Views"
-        Title="TIA Studio v0.1.0 · 西门子博途 S7-1200/1500 框架生成器 | 技术支持-联系QQ:1569491335-齐"
+        Title="TIA Studio v0.3.0 · 西门子博途多 PLC 框架与威纶通/C# 联产台 | 技术支持-联系qiuqi19491001@gmail-齐"
         Height="860" Width="1380" MinHeight="720" MinWidth="1160"
         WindowStartupLocation="CenterScreen" Background="{StaticResource CanvasBgBrush}"
         PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing"
@@ -34,7 +34,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="TIA Studio" Foreground="White" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
                             <Border Background="#1E3A8A" CornerRadius="4" Padding="5,1" Margin="6,1,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v0.1.0" Foreground="#93C5FD" FontSize="10.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="v0.3.0" Foreground="#93C5FD" FontSize="10.5" FontWeight="SemiBold"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="S7-1200 多 PLC 框架台" Foreground="#64748B" FontSize="11.5"/>
@@ -99,12 +99,13 @@
                         <Button x:Name="BtnSidebarCreateTia" Content="生成博途项目 (.ap)" Style="{StaticResource PrimaryButton}" Padding="8,0" Height="35" Margin="0,0,0,7"
                                 Click="BtnQuickCreateAndOpenTia_Click"/>
 
-                        <Button Content="导出分层源码包" Style="{StaticResource SidebarGhostButton}" Padding="8,0" Height="32" Margin="0,0,0,10"
+                        <Button Content="导出分层源码与HMI包" Style="{StaticResource SidebarGhostButton}" Padding="8,0" Height="32" Margin="0,0,0,10"
+                                ToolTip="一键导出多 PLC 分层 SCL/LAD（支持 Round-Trip 无损合并）、整机 Excel 点表与威纶通联产包"
                                 Click="BtnExportBundle_Click"/>
                     </StackPanel>
 
-                    <TextBlock Text="技术支持-联系QQ:1569491335-齐" Foreground="#64748B" FontSize="10.5"
-                               HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <TextBlock Text="技术支持-联系qiuqi19491001@gmail-齐" Foreground="#94A3B8" FontSize="9.5"
+                               HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="-4,0"/>
                 </StackPanel>
             </Grid>
         </Border>
@@ -126,7 +127,7 @@
             <Border Grid.Row="1" Background="White" BorderBrush="{StaticResource BorderBrushLight}" BorderThickness="0,1,0,0" Padding="18,0">
                 <DockPanel>
                     <TextBlock x:Name="LblStatusBar" Text="欢迎使用 TIA Studio · 请点击「创建空白工程模板」开始" Foreground="{StaticResource TextSecondaryBrush}" FontSize="11.8" VerticalAlignment="Center"/>
-                    <TextBlock x:Name="LblTemplateCount" Text="模板库 19 套  |  技术支持-联系QQ:1569491335-齐" Foreground="#64748B"
+                    <TextBlock x:Name="LblTemplateCount" Text="模板库 50 套  |  技术支持-联系qiuqi19491001@gmail-齐" Foreground="#64748B"
                                FontSize="11.5" HorizontalAlignment="Right" VerticalAlignment="Center"/>
                 </DockPanel>
             </Border>

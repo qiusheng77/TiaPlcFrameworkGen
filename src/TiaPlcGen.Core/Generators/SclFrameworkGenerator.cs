@@ -36,9 +36,10 @@ namespace TiaPlcGen.Core.Generators
                 files.Add(TiaFolderLayout.Make("工位模块·控制状态块", $"21_{p}_DB_HMI.scl", grp, false, false, SclStationGenerator.BuildStationHmiDb(project, sub, templates)));
                 files.Add(TiaFolderLayout.Make("工位模块·设备驱动", $"22_{p}_FB_Devices.scl", grp, false, false, SclStationGenerator.BuildSubDeviceActuatorsScl(sub, templates)));
                 if (sub.GenerateSequenceBlock)
-                    files.Add(TiaFolderLayout.Make("工位模块·工艺步序(用户区)", $"23_{p}_FB_Sequence.scl", grp, false, false, SclStationGenerator.BuildSubDeviceSequenceScl(sub, templates), project.PreserveExistingSequenceBlocks));
+                    files.Add(TiaFolderLayout.Make("工位模块·工艺步序(用户保护区)", $"23_{p}_FB_Sequence.scl", grp, false, false, SclStationGenerator.BuildSubDeviceSequenceScl(sub, templates), project.PreserveExistingSequenceBlocks));
+                files.Add(TiaFolderLayout.Make("工位模块·防撞互锁与一键回原", $"23b_{p}_HomingAndInterlock.scl", grp, false, false, SclStationGenerator.BuildStationHomingAndInterlockScl(sub, templates), project.PreserveExistingSequenceBlocks));
                 files.Add(TiaFolderLayout.Make("工位模块·单背景数据块", $"24_{p}_DB_Inst.scl", grp, false, false, SclStationGenerator.BuildStationInstanceDbsScl(sub)));
-                files.Add(TiaFolderLayout.Make("IO映射(用户填写)", $"30_{p}_IoMap.scl", TiaFolderLayout.BlkIoMap, false, false, SclStationGenerator.BuildStationIoMapScl(sub), true));
+                files.Add(TiaFolderLayout.Make("IO映射(用户保护区)", $"30_{p}_IoMap.scl", TiaFolderLayout.BlkIoMap, false, false, SclStationGenerator.BuildStationIoMapScl(sub), true));
             }
 
             // 4. 工业通讯驱动层（8 大协议统一收口至 FB_Comm_Manager）

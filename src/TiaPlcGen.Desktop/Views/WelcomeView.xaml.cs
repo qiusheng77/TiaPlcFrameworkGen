@@ -32,7 +32,7 @@ namespace TiaPlcGen.Desktop.Views
         private void RefreshTemplateCountLabel()
         {
             if (_ws == null || LblWelcomeTplCount == null) return;
-            LblWelcomeTplCount.Text = $"浏览分层模板库 ({_ws.TemplateRepo.GetAllTemplates().Count}套)";
+            LblWelcomeTplCount.Text = $"分层模板库 ({_ws.TemplateRepo.GetAllTemplates().Count}套)";
         }
 
         public void RefreshRecentList()
@@ -66,6 +66,27 @@ namespace TiaPlcGen.Desktop.Views
             if (_ws == null) return;
             var sol = SolutionFactory.CreateMultiPlcDemo();
             _ws.LoadSolution(sol, ArchSelectedNodeKind.Actuator, "已载入双 PLC 产线演示方案（2 台 PLC、3 个隔离工位、7 台设备）");
+        }
+
+        private void BtnImportExcelWelcome_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws == null) return;
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "从整机架构与 IO 点表 Excel / CSV 一键导入工程",
+                Filter = "Excel / CSV 点表 (*.xlsx;*.csv)|*.xlsx;*.csv|所有文件 (*.*)|*.*"
+            };
+            if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+            try
+            {
+                var sol = ExcelProjectIoService.ImportSolutionFromExcelOrCsv(dlg.FileName, _ws.TemplateRepo.GetTemplateDictionary(), out string summary);
+                _ws.LoadSolution(sol, ArchSelectedNodeKind.Actuator, summary);
+                MessageBox.Show(Window.GetWindow(this), summary, "Excel 点表导入成功", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(Window.GetWindow(this), "导入 Excel/CSV 点表失败：\n" + ex.Message, "导入提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void BtnOpenExisting_Click(object sender, RoutedEventArgs e) => RequestOpenConfigDialog?.Invoke();

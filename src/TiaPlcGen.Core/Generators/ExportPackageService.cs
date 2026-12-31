@@ -45,6 +45,8 @@ namespace TiaPlcGen.Core.Generators
         public TiaImportManifest Manifest { get; set; } = new TiaImportManifest();
         public List<GeneratedCodeFile> GeneratedFiles { get; set; } = new List<GeneratedCodeFile>();
         public List<ActuatorS7AddressEntry> HmiS7Addresses { get; set; } = new List<ActuatorS7AddressEntry>();
+        public ExportDiffSummary DiffSummary { get; set; } = new ExportDiffSummary();
+        public WeintekExportResult WeintekPackage { get; set; }
     }
 
     public class SolutionExportResult
@@ -94,6 +96,10 @@ namespace TiaPlcGen.Core.Generators
                 solResult.PlcBundleDirsById[plc.Id] = plcOutDir;
                 idx++;
             }
+
+            // 导出整机多 PLC 架构 Excel 点表（支持后续 Excel 修改后一键导回）
+            string xlsxPath = Path.Combine(outputRootDirectory, "整机架构与IO点表.xlsx");
+            ExcelProjectIoService.ExportSolutionToExcel(solution, templates, xlsxPath);
 
             // 保存多 PLC 解决方案配置快照
             string solJsonPath = Path.Combine(outputRootDirectory, "solution.tiaframework.json");
@@ -145,14 +151,14 @@ namespace TiaPlcGen.Core.Generators
                 StringComparer.OrdinalIgnoreCase);
             bool ob1UseLad = TiaFolderLayout.ResolveOb1UseLad(project);
 
-            // 1. 筛选并写入 SCL 文件（已被单块/工位级 LAD XML 替代的文件自动跳过，零冲突）
+            // 1. 筛选并写入 SCL 文件（已被单块/工位级 LAD XML 替代的文件自动跳过，零冲突；含受保护区智能无损合并！）
             foreach (var f in sclFiles)
             {
                 bool replacedByLad = ladStationFiles.Contains(f.FileName) ||
                                      (ob1UseLad && f.FileName.Equals("95_OB1_Main.scl", StringComparison.OrdinalIgnoreCase));
                 if (replacedByLad) continue;
 
-                WriteGeneratedFile(outputRootDirectory, f);
+                WriteGeneratedFile(outputRootDirectory, f, result.DiffSummary);
                 result.GeneratedFiles.Add(f);
                 manifest.Items.Add(CreateManifestEntry(f));
             }
@@ -160,12 +166,27 @@ namespace TiaPlcGen.Core.Generators
             // 2. 写入全部激活的原生梯形图 LAD XML 文件（支持全局或任意单个设备/工位独立切为 LAD！）
             foreach (var xf in xmlFiles)
             {
-                WriteGeneratedFile(outputRootDirectory, xf);
+                WriteGeneratedFile(outputRootDirectory, xf, result.DiffSummary);
                 result.GeneratedFiles.Add(xf);
                 manifest.Items.Add(CreateManifestEntry(xf));
             }
 
-            // 按严格拓扑依赖顺序排序（确保 UDT -> 标准库 -> 隔离DB -> 设备驱动FB(SCL或LAD) -> 步序/映射 -> 通信/模式 -> 实例DB -> OB1）
+            // 2b. 若用户在点表中选填了现场物理地址（如 %I0.0），自动生成博途标准 PLC 物理变量表 XML
+            if (TiaTagTableXmlGenerator.HasAnyPhysicalMapping(project))
+            {
+                var tagTableFile = new GeneratedCodeFile
+                {
+                    Category = "博途物理变量表(可选地址映射)",
+                    FileName = "PLC_Tags_Physical.xml",
+                    RelativePath = "02_XML/PlcTags/PLC_Tags_Physical.xml",
+                    IsXml = true,
+                    Content = TiaTagTableXmlGenerator.BuildPhysicalTagTableXml(project)
+                };
+                WriteGeneratedFile(outputRootDirectory, tagTableFile, result.DiffSummary);
+                result.GeneratedFiles.Add(tagTableFile);
+            }
+
+            // 按严格拓扑依赖顺序排序（确保 UDT -> 标准库 -> 隔离DB -> 设备驱动FB(SCL或LAD) -> 步序/回原 -> 映射 -> 通信/模式 -> 实例DB -> OB1）
             manifest.Items = manifest.Items
                 .OrderBy(i => i.Order)
                 .ThenBy(i => i.RelativePath, StringComparer.OrdinalIgnoreCase)
@@ -179,7 +200,7 @@ namespace TiaPlcGen.Core.Generators
                 RelativePath = ManifestFileName,
                 Content = JsonConvert.SerializeObject(manifest, Formatting.Indented)
             };
-            WriteGeneratedFile(outputRootDirectory, manifestFile);
+            WriteGeneratedFile(outputRootDirectory, manifestFile, result.DiffSummary);
             result.GeneratedFiles.Add(manifestFile);
 
             // 4. 保存本台 PLC 配置快照
@@ -190,10 +211,10 @@ namespace TiaPlcGen.Core.Generators
                 RelativePath = "plc.tiaframework.json",
                 Content = JsonConvert.SerializeObject(project, Formatting.Indented)
             };
-            WriteGeneratedFile(outputRootDirectory, jsonFile);
+            WriteGeneratedFile(outputRootDirectory, jsonFile, result.DiffSummary);
             result.GeneratedFiles.Add(jsonFile);
 
-            // 5. 生成模块隔离映射信号清单 CSV（UTF-8 with BOM，Excel 打开无乱码；不预设实际 IO，留白给用户填写现场接线）
+            // 5. 生成模块隔离映射信号清单 CSV（UTF-8 with BOM，Excel 打开无乱码）
             string csvPath = Path.Combine(outputRootDirectory, "03_Docs", "模块隔离映射信号清单.csv");
             Directory.CreateDirectory(Path.GetDirectoryName(csvPath));
             File.WriteAllText(csvPath, BuildIsolatedMappingCsv(project), new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
@@ -206,8 +227,12 @@ namespace TiaPlcGen.Core.Generators
                 RelativePath = "03_Docs/README_博途分层架构与联调说明.md",
                 Content = BuildEngineeringGuideMarkdown(project, templates, result.HmiS7Addresses)
             };
-            WriteGeneratedFile(outputRootDirectory, docFile);
+            WriteGeneratedFile(outputRootDirectory, docFile, result.DiffSummary);
             result.GeneratedFiles.Add(docFile);
+
+            // 7. 一键联产威纶通 EasyBuilder Pro 地址标签库 CSV + 事件登录精细离散报警 Excel/CSV
+            result.WeintekPackage = WeintekHmiExporter.ExportWeintekPackage(
+                project, templates, Path.Combine(outputRootDirectory, "04_HMI_Weintek"));
 
             return result;
         }
@@ -250,6 +275,19 @@ namespace TiaPlcGen.Core.Generators
 
             list.AddRange(xmlFiles);
 
+            if (TiaTagTableXmlGenerator.HasAnyPhysicalMapping(project))
+            {
+                list.Add(new GeneratedCodeFile
+                {
+                    Category = "博途物理变量表(可选地址映射)",
+                    FileName = "PLC_Tags_Physical.xml",
+                    TiaGroupPath = "PLC变量表",
+                    RelativePath = "02_XML/PlcTags/PLC_Tags_Physical.xml",
+                    IsXml = true,
+                    Content = TiaTagTableXmlGenerator.BuildPhysicalTagTableXml(project)
+                });
+            }
+
             return list.OrderBy(ComputeImportOrder).ThenBy(f => f.RelativePath, StringComparer.OrdinalIgnoreCase).ToList();
         }
 
@@ -280,6 +318,7 @@ namespace TiaPlcGen.Core.Generators
             if (fn.Contains("_DB_HMI")) return 45;
             if (fn.Contains("_FB_Devices") || fn.EndsWith("_Devices.xml", StringComparison.OrdinalIgnoreCase)) return 50;
             if (fn.Contains("_FB_Sequence")) return 55;
+            if (fn.Contains("_HomingAndInterlock")) return 56;
             if (fn.Contains("_DB_Inst")) return 58;
             if (string.Equals(f.TiaGroupPath, TiaFolderLayout.BlkIoMap, StringComparison.OrdinalIgnoreCase)) return 60;
             if (string.Equals(f.TiaGroupPath, TiaFolderLayout.BlkComm, StringComparison.OrdinalIgnoreCase)) return 70;
@@ -290,19 +329,62 @@ namespace TiaPlcGen.Core.Generators
             return 88;
         }
 
-        private static void WriteGeneratedFile(string rootDir, GeneratedCodeFile file)
+        private static void WriteGeneratedFile(string rootDir, GeneratedCodeFile file, ExportDiffSummary diffSummary = null)
         {
             string fullPath = Path.Combine(rootDir, file.RelativePath.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(fullPath));
 
-            if (file.PreserveIfExists && File.Exists(fullPath))
+            string finalContent = file.Content ?? string.Empty;
+            FileWriteOutcome outcome = FileWriteOutcome.Created;
+            int preservedRegions = 0;
+
+            if (File.Exists(fullPath))
             {
-                return;
+                string existing = File.ReadAllText(fullPath, Encoding.UTF8);
+                if (RoundTripCodeMerger.HasProtectedRegions(finalContent))
+                {
+                    finalContent = RoundTripCodeMerger.MergeWithExisting(existing, finalContent, out preservedRegions);
+                    if (string.Equals(existing, finalContent, StringComparison.Ordinal))
+                        outcome = FileWriteOutcome.Unchanged;
+                    else
+                        outcome = preservedRegions > 0 ? FileWriteOutcome.SmartMerged : FileWriteOutcome.Updated;
+                }
+                else if (file.PreserveIfExists)
+                {
+                    outcome = FileWriteOutcome.PreservedSkipped;
+                    RecordDiff(diffSummary, file.RelativePath, outcome, 0);
+                    return;
+                }
+                else
+                {
+                    outcome = string.Equals(existing, finalContent, StringComparison.Ordinal)
+                        ? FileWriteOutcome.Unchanged
+                        : FileWriteOutcome.Updated;
+                }
             }
 
-            // 博途导入含中文注释的 .scl 外部源文件强制要求 UTF-8 with BOM，而 .xml/.json/.md 使用标准 UTF-8
-            bool emitBom = fullPath.EndsWith(".scl", StringComparison.OrdinalIgnoreCase);
-            File.WriteAllText(fullPath, file.Content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: emitBom));
+            if (outcome != FileWriteOutcome.Unchanged)
+            {
+                // 博途导入含中文注释的 .scl 外部源文件强制要求 UTF-8 with BOM，而 .xml/.json/.md 使用标准 UTF-8
+                bool emitBom = fullPath.EndsWith(".scl", StringComparison.OrdinalIgnoreCase);
+                File.WriteAllText(fullPath, finalContent, new UTF8Encoding(encoderShouldEmitUTF8Identifier: emitBom));
+            }
+            RecordDiff(diffSummary, file.RelativePath, outcome, preservedRegions);
+        }
+
+        private static void RecordDiff(ExportDiffSummary summary, string relPath, FileWriteOutcome outcome, int preserved)
+        {
+            if (summary == null) return;
+            summary.Entries.Add(new ExportDiffEntry { RelativePath = relPath, Outcome = outcome, PreservedRegionCount = preserved });
+            summary.TotalPreservedRegions += preserved;
+            switch (outcome)
+            {
+                case FileWriteOutcome.Created: summary.CreatedCount++; break;
+                case FileWriteOutcome.Updated: summary.UpdatedCount++; break;
+                case FileWriteOutcome.SmartMerged: summary.SmartMergedCount++; break;
+                case FileWriteOutcome.PreservedSkipped: summary.PreservedSkippedCount++; break;
+                case FileWriteOutcome.Unchanged: summary.UnchangedCount++; break;
+            }
         }
 
         private static string BuildIsolatedMappingCsv(PlcProjectConfig project)

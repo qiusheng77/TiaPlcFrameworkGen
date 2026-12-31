@@ -2,7 +2,7 @@
   "Id": "CommSerialPtp",
   "Name": "串口自由口 PtP 协议收发 (FB_Comm_SerialPtp)",
   "Category": "工业通讯协议",
-  "Description": "基于 Send_P2P / Receive_P2P 的串口自由协议收发模板，适用于称重仪表、串口扫码枪、激光打标机与自定义报文协议。技术支持-联系QQ:1569491335-齐",
+  "Description": "基于 Send_P2P / Receive_P2P 的串口自由协议收发模板，适用于称重仪表、串口扫码枪、激光打标机与自定义报文协议。技术支持-联系qiuqi19491001@gmail-齐",
   "IsBuiltIn": true,
   "IsCommProtocol": true,
   "SupportedMethods": [

@@ -2,7 +2,7 @@
   "Id": "CommProfinetIo",
   "Name": "PROFINET IO / 智能设备报文握手 (FB_Comm_ProfinetIo)",
   "Category": "工业通讯协议",
-  "Description": "标准化 PROFINET IO / I-Device 周期数据交换模板：内置 1Hz 生命心跳、通信看门狗断线诊断及 32 字节收发镜像隔离区。技术支持-联系QQ:1569491335-齐",
+  "Description": "标准化 PROFINET IO / I-Device 周期数据交换模板：内置 1Hz 生命心跳、通信看门狗断线诊断及 32 字节收发镜像隔离区。技术支持-联系qiuqi19491001@gmail-齐",
   "IsBuiltIn": true,
   "IsCommProtocol": true,
   "SupportedMethods": [

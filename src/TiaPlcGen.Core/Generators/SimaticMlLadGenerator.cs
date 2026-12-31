@@ -222,12 +222,28 @@ namespace TiaPlcGen.Core.Generators
             AppendCompileUnitNetwork(sb, ref objId, "02_系统手自动模式管理", "FB_SysModeManager (单背景 DB_Inst_SysMode)",
                 BuildFbCallFlgNet(profile.FlgNetNs, "FB_SysModeManager", "FB", false, new[] { "DB_Inst_SysMode" }, sysPins));
 
-            // 3. 逐工位简洁调用工艺步序与设备驱动
+            // 3. 逐工位简洁调用一键回原、工艺步序与设备驱动
             foreach (var sub in project.SubDevices)
             {
                 string prefix = TiaFolderLayout.Prefix(sub);
                 string devInstDb = TiaFolderLayout.DevicesInstDbName(sub);
+                string homeInstDb = TiaFolderLayout.HomingInstDbName(sub);
                 string seqInstDb = TiaFolderLayout.SequenceInstDbName(sub);
+
+                var homePins = new List<CallPinSpec>
+                {
+                    new CallPinSpec { Name = "i_cmdHome", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_CentralCtrl\".Mode.cmdHomeAll" },
+                    new CallPinSpec { Name = "i_eStopOk", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_Sys\".sys.eStopOk" },
+                    new CallPinSpec { Name = "i_reset", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_Sys\".sys.cmdReset" },
+                    new CallPinSpec { Name = "i_stationError", Section = "Input", TypeName = "Bool", ArgExpr = $"\"{devInstDb}\".o_stationError" },
+                    new CallPinSpec { Name = "o_homed", Section = "Output", TypeName = "Bool", ArgExpr = null },
+                    new CallPinSpec { Name = "o_homing", Section = "Output", TypeName = "Bool", ArgExpr = null },
+                    new CallPinSpec { Name = "o_homeError", Section = "Output", TypeName = "Bool", ArgExpr = null },
+                    new CallPinSpec { Name = "o_homeStep", Section = "Output", TypeName = "Int", ArgExpr = null }
+                };
+                AppendCompileUnitNetwork(sb, ref objId, $"03_工位回原: {sub.Name}", $"FB_{prefix}_Homing ({homeInstDb})",
+                    BuildFbCallFlgNet(profile.FlgNetNs, $"FB_{prefix}_Homing", "FB", false, new[] { homeInstDb }, homePins));
+
                 if (sub.GenerateSequenceBlock)
                 {
                     var seqPins = new List<CallPinSpec>
@@ -235,10 +251,13 @@ namespace TiaPlcGen.Core.Generators
                         new CallPinSpec { Name = "i_autoMode", Section = "Input", TypeName = "Bool", ArgExpr = $"\"DB_CentralCtrl\".Auto.{prefix}.effAuto" },
                         new CallPinSpec { Name = "i_start", Section = "Input", TypeName = "Bool", ArgExpr = $"\"DB_CentralCtrl\".Auto.{prefix}.effStart" },
                         new CallPinSpec { Name = "i_stop", Section = "Input", TypeName = "Bool", ArgExpr = $"\"DB_CentralCtrl\".Auto.{prefix}.effStop" },
+                        new CallPinSpec { Name = "i_pause", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_CentralCtrl\".Mode.cmdPause" },
                         new CallPinSpec { Name = "i_reset", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_Sys\".sys.cmdReset" },
+                        new CallPinSpec { Name = "i_homed", Section = "Input", TypeName = "Bool", ArgExpr = $"\"{homeInstDb}\".o_homed" },
                         new CallPinSpec { Name = "i_stationError", Section = "Input", TypeName = "Bool", ArgExpr = $"\"{devInstDb}\".o_stationError" },
                         new CallPinSpec { Name = "o_stepNumber", Section = "Output", TypeName = "Int", ArgExpr = null },
-                        new CallPinSpec { Name = "o_running", Section = "Output", TypeName = "Bool", ArgExpr = null }
+                        new CallPinSpec { Name = "o_running", Section = "Output", TypeName = "Bool", ArgExpr = null },
+                        new CallPinSpec { Name = "o_stepError", Section = "Output", TypeName = "Bool", ArgExpr = null }
                     };
                     AppendCompileUnitNetwork(sb, ref objId, $"03_工位步序: {sub.Name}", $"FB_{prefix}_Sequence ({seqInstDb})",
                         BuildFbCallFlgNet(profile.FlgNetNs, $"FB_{prefix}_Sequence", "FB", false, new[] { seqInstDb }, seqPins));

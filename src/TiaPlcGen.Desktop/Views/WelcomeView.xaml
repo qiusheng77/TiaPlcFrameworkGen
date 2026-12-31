@@ -15,10 +15,10 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="TIA Studio" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <Border Background="#EFF6FF" CornerRadius="5" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v0.1.0" Foreground="{StaticResource AccentBrush}" FontSize="12" FontWeight="SemiBold"/>
+                                <TextBlock Text="v0.3.0" Foreground="{StaticResource AccentBrush}" FontSize="12" FontWeight="SemiBold"/>
                             </Border>
                         </StackPanel>
-                        <TextBlock Text="西门子博途 S7-1200 多 PLC 分层框架生成器 · 当前未打开工程"
+                        <TextBlock Text="西门子博途多 PLC 框架与威纶通/C# 联产台 · 当前未打开工程"
                                    FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0"/>
                     </StackPanel>
                 </StackPanel>
@@ -52,26 +52,33 @@
                     </Button>
                 </Grid>
 
-                <!-- 辅助快捷模板入口 -->
+                <!-- 辅助快捷模板与 Excel 点表导入入口 -->
                 <Grid Margin="0,0,0,18">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="10"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="12"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
                         <ColumnDefinition Width="*"/>
                     </Grid.ColumnDefinitions>
 
                     <Button Grid.Column="0" Height="46" Style="{StaticResource SoftAccentButton}" Click="BtnCreateStarterTemplate_Click">
-                        <TextBlock Text="单设备快速起步模板" FontSize="12.5" FontWeight="SemiBold"/>
+                        <TextBlock Text="单设备快速起步" FontSize="12.5" FontWeight="SemiBold"/>
                     </Button>
 
                     <Button Grid.Column="2" Height="46" Style="{StaticResource SoftAccentButton}" Click="BtnLoadMultiPlcDemo_Click">
-                        <TextBlock Text="载入双 PLC 产线演示" FontSize="12.5" FontWeight="SemiBold"/>
+                        <TextBlock Text="双 PLC 产线演示" FontSize="12.5" FontWeight="SemiBold"/>
                     </Button>
 
-                    <Button Grid.Column="4" Height="46" Style="{StaticResource SecondaryButton}" Click="BtnOpenTemplateLibrary_Click">
-                        <TextBlock x:Name="LblWelcomeTplCount" Text="浏览分层模板库 (50套)" FontSize="12.5" FontWeight="Medium"/>
+                    <Button Grid.Column="4" Height="46" Style="{StaticResource SoftAccentButton}" Click="BtnImportExcelWelcome_Click"
+                            ToolTip="导入《整机架构与IO点表.xlsx / .csv》一键生成多 PLC 架构">
+                        <TextBlock Text="从 Excel 点表导入" FontSize="12.5" FontWeight="SemiBold"/>
+                    </Button>
+
+                    <Button Grid.Column="6" Height="46" Style="{StaticResource SecondaryButton}" Click="BtnOpenTemplateLibrary_Click">
+                        <TextBlock x:Name="LblWelcomeTplCount" Text="分层模板库 (50套)" FontSize="12.5" FontWeight="Medium"/>
                     </Button>
                 </Grid>
 
@@ -95,9 +102,9 @@
                 <!-- 架构特性精简摘要 + 技术支持水印 -->
                 <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="14,10">
                     <DockPanel>
-                        <TextBlock DockPanel.Dock="Right" Text="技术支持-联系QQ:1569491335-齐" FontSize="11.5"
+                        <TextBlock DockPanel.Dock="Right" Text="技术支持-联系qiuqi19491001@gmail-齐" FontSize="11.5"
                                    Foreground="#2563EB" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <TextBlock Text="分层目录 · 隔离 DB_IO · 集中 DB100 · 断电保持 DB150 · 50套标准块与运动报文"
+                        <TextBlock Text="Excel双向点表 · 无损合并 · 256位报警 · 威纶通/C#联产"
                                    FontSize="11.5" Foreground="#64748B" VerticalAlignment="Center"/>
                     </DockPanel>
                 </Border>

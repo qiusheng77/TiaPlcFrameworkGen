@@ -16,7 +16,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel Grid.Column="0">
                 <TextBlock Text="博途工程生成与在线联调" FontSize="19" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
-                <TextBlock Text="多 PLC 自动分层建项 (.ap)、跨版本降级及 HslCommunication 在线联调"
+                <TextBlock Text="多 PLC 自动分层建项 (.ap)、跨版本降级、威纶通 HMI 联产与 C# HslCommunication 高速 SDK"
                            FontSize="12" Foreground="{StaticResource TextMutedBrush}" Margin="0,2,0,0"/>
             </StackPanel>
 
@@ -162,25 +162,32 @@
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="PLC：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,6,0"/>
-                        <ComboBox x:Name="CmbOnlinePlc" Style="{StaticResource ModernComboBox}" Width="165" DisplayMemberPath="ProjectName"
-                                  Margin="0,0,10,0" SelectionChanged="CmbOnlinePlc_SelectionChanged"/>
+                        <TextBlock Text="PLC：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,4,0"/>
+                        <ComboBox x:Name="CmbOnlinePlc" Style="{StaticResource ModernComboBox}" Width="140" DisplayMemberPath="ProjectName"
+                                  Margin="0,0,8,0" SelectionChanged="CmbOnlinePlc_SelectionChanged"/>
                         <TextBlock Text="IP：" VerticalAlignment="Center" Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,4,0"/>
-                        <TextBox x:Name="TxtPlcIp" Style="{StaticResource ModernTextBox}" Width="124" Text="192.168.0.10" Margin="0,0,8,0"/>
-                        <Button x:Name="BtnConnectPlc" Content="连接" Style="{StaticResource PrimaryButton}" Padding="12,0" Margin="0,0,6,0" Click="BtnConnectPlc_Click"/>
-                        <Button Content="断开" Style="{StaticResource SecondaryButton}" Padding="10,0" Margin="0,0,6,0" Click="BtnDisconnectPlc_Click"/>
-                        <Button Content="刷新" Style="{StaticResource SecondaryButton}" Padding="10,0" Margin="0,0,10,0" Click="BtnRefreshLiveState_Click"/>
+                        <TextBox x:Name="TxtPlcIp" Style="{StaticResource ModernTextBox}" Width="132" Text="192.168.0.10" Margin="0,0,6,0"/>
+                        <Button x:Name="BtnConnectPlc" Content="连接" Style="{StaticResource PrimaryButton}" Padding="10,0" Margin="0,0,5,0" Click="BtnConnectPlc_Click"/>
+                        <Button Content="断开" Style="{StaticResource SecondaryButton}" Padding="9,0" Margin="0,0,5,0" Click="BtnDisconnectPlc_Click"/>
+                        <Button Content="刷新" Style="{StaticResource SecondaryButton}" Padding="9,0" Margin="0,0,8,0" Click="BtnRefreshLiveState_Click"/>
                         <TextBlock x:Name="LblPlcConnState" Text="● 未连接" Foreground="{StaticResource TextMutedBrush}" VerticalAlignment="Center" FontSize="12"/>
                     </StackPanel>
 
-                    <Button Grid.Column="1" Content="导出 C# 上位机类 (.cs)" Style="{StaticResource SoftAccentButton}" Click="BtnExportCSharpSdk_Click"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="导出威纶通联产包" Style="{StaticResource SoftAccentButton}" Margin="0,0,6,0"
+                                ToolTip="导出威纶通 EasyBuilder Pro 绝对地址标签库 CSV 与 256 位精细离散报警 Excel/CSV"
+                                Click="BtnExportWeintek_Click"/>
+                        <Button Content="导出 C# 高速 SDK (.cs)" Style="{StaticResource PrimaryButton}"
+                                ToolTip="导出整块 DB 批量轮询 + 256 位报警边沿事件 + DB150 配方读写 C# 通讯类"
+                                Click="BtnExportCSharpSdk_Click"/>
+                    </StackPanel>
                 </Grid>
 
                 <DataGrid Grid.Row="2" x:Name="GridOnlineActuators" Style="{StaticResource ModernDataGrid}" IsReadOnly="True">
                     <DataGrid.Columns>
                         <DataGridTextColumn Header="工位模块" Binding="{Binding AddressInfo.SubDeviceName}" Width="120"/>
                         <DataGridTextColumn Header="设备名称" Binding="{Binding AddressInfo.ActuatorName}" Width="116"/>
-                        <DataGridTextColumn Header="控制结构体" Binding="{Binding AddressInfo.UdtName}" Width="124"/>
+                        <DataGridTextColumn Header="控制结构体" Binding="{Binding AddressInfo.UdtName}" Width="148"/>
                         <DataGridTextColumn Header="隔离控制块与起始偏移" Binding="{Binding AddressInfo.TiaStartAddress}" Width="222">
                             <DataGridTextColumn.ElementStyle>
                                 <Style TargetType="TextBlock">

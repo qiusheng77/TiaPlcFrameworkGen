@@ -55,6 +55,10 @@ namespace TiaPlcGen.Core.Generators
         public static string HmiDbName(SubDeviceConfig sub) => "DB_HMI_" + Prefix(sub);
         public static string DevicesInstDbName(SubDeviceConfig sub) => $"DB_Inst_{Prefix(sub)}_Devices";
         public static string SequenceInstDbName(SubDeviceConfig sub) => $"DB_Inst_{Prefix(sub)}_Sequence";
+        public static string SequenceFbName(SubDeviceConfig sub) => $"FB_{Prefix(sub)}_Sequence";
+        public static string HomingInstDbName(SubDeviceConfig sub) => $"DB_Inst_{Prefix(sub)}_Homing";
+        public static string HomingFbName(SubDeviceConfig sub) => $"FB_{Prefix(sub)}_Homing";
+        public static string InterlockFcName(SubDeviceConfig sub) => $"FC_{Prefix(sub)}_Interlock";
         public static string MapInFcName(SubDeviceConfig sub) => $"FC_{Prefix(sub)}_MapIn";
         public static string MapOutFcName(SubDeviceConfig sub) => $"FC_{Prefix(sub)}_MapOut";
         public static string StationGroup(SubDeviceConfig sub) => $"{BlkStations}/{Prefix(sub)}_{SafeFolder(sub.Name)}";
@@ -226,7 +230,8 @@ namespace TiaPlcGen.Core.Generators
                 sb.AppendLine($"│  │  {bar}├─ {IoDbName(s)} (DI:{pts.Count(p => p.Direction == IoDirection.DI)} DO:{pts.Count(p => p.Direction == IoDirection.DO)} AI:{pts.Count(p => p.Direction == IoDirection.AI)} AO:{pts.Count(p => p.Direction == IoDirection.AO)})");
                 sb.AppendLine($"│  │  {bar}├─ {HmiDbName(s)} [DB{HmiDbNumber(plc, s)}] 独立非优化控制块");
                 sb.AppendLine($"│  │  {bar}├─ FB_{Prefix(s)}_Devices / {DevicesInstDbName(s)} ({s.Actuators.Count} 台)");
-                sb.AppendLine($"│  │  {bar}└─ FB_{Prefix(s)}_Sequence / {SequenceInstDbName(s)}");
+                sb.AppendLine($"│  │  {bar}├─ FB_{Prefix(s)}_Homing / {InterlockFcName(s)} (一键回原与防撞互锁)");
+                sb.AppendLine($"│  │  {bar}└─ FB_{Prefix(s)}_Sequence / {SequenceInstDbName(s)} (工艺自动步序)");
             }
             sb.AppendLine($"│  └─ {BlkComm}");
             sb.AppendLine($"│     ├─ DB_CommData [DB{CommDbNumber(plc)}] 通讯缓冲");

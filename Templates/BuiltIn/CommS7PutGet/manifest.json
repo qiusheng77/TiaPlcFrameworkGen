@@ -2,7 +2,7 @@
   "Id": "CommS7PutGet",
   "Name": "西门子 S7 通讯 PUT/GET 跨PLC交互 (FB_Comm_S7PutGet)",
   "Category": "工业通讯协议",
-  "Description": "多台 S7-1200 / S7-1500 之间基于 S7 协议的单边 PUT 写入与 GET 读取，自动分时节拍轮询与断线检测。技术支持-联系QQ:1569491335-齐",
+  "Description": "多台 S7-1200 / S7-1500 之间基于 S7 协议的单边 PUT 写入与 GET 读取，自动分时节拍轮询与断线检测。技术支持-联系qiuqi19491001@gmail-齐",
   "IsBuiltIn": true,
   "IsCommProtocol": true,
   "SupportedMethods": [

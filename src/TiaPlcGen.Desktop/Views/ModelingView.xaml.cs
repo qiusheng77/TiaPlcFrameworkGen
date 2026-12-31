@@ -412,7 +412,7 @@ namespace TiaPlcGen.Desktop.Views
             RadStationLangScl.IsChecked = st.StationBlockLanguage == BlockLanguageMode.Scl;
             RadStationLangLad.IsChecked = st.StationBlockLanguage == BlockLanguageMode.Lad;
             LblStationIsolationBanner.Text =
-                $"隔离资源：{ioDb} · {hmiDb} [DB{hmiNum}] · 集中总控 DB_CentralCtrl [DB{centralNum}] · 用户映射 {TiaFolderLayout.MapInFcName(st)} / {TiaFolderLayout.MapOutFcName(st)}";
+                $"隔离资源：{ioDb} · {hmiDb} [DB{hmiNum}] · 三件套 {TiaFolderLayout.InterlockFcName(st)} / {TiaFolderLayout.HomingFbName(st)} / {TiaFolderLayout.SequenceFbName(st)} · 映射 {TiaFolderLayout.MapInFcName(st)}/Out";
 
             var summaryRows = new List<UnifiedIoRowVm>();
             foreach (var a in st.Actuators)
@@ -818,8 +818,8 @@ namespace TiaPlcGen.Desktop.Views
             if (_blockPreviewExpanded)
             {
                 ColActuatorSplit.Width = new GridLength(10);
-                ColActuatorRight.MinWidth = 300;
-                ColActuatorRight.Width = new GridLength(0.82, GridUnitType.Star);
+                ColActuatorRight.MinWidth = 290;
+                ColActuatorRight.Width = new GridLength(0.78, GridUnitType.Star);
                 ActuatorVertSplitter.Visibility = Visibility.Visible;
                 PnlActuatorBlockPreview.Visibility = Visibility.Visible;
                 BtnToggleBlockPreview.Content = "收起块视图";
@@ -973,7 +973,7 @@ namespace TiaPlcGen.Desktop.Views
             st.Description = TxtSubDesc.Text.Trim();
             LblStationBreadcrumb.Text = $"{_ws.CurrentPlc.ProjectName} > {st.Name}";
             LblStationIsolationBanner.Text =
-                $"隔离资源：{TiaFolderLayout.IoDbName(st)} · {TiaFolderLayout.HmiDbName(st)} [DB{TiaFolderLayout.HmiDbNumber(_ws.CurrentPlc, st)}] · 集中总控 DB_CentralCtrl [DB{TiaFolderLayout.CentralDbNumber(_ws.CurrentPlc)}] · 用户映射 {TiaFolderLayout.MapInFcName(st)} / {TiaFolderLayout.MapOutFcName(st)}";
+                $"隔离资源：{TiaFolderLayout.IoDbName(st)} · {TiaFolderLayout.HmiDbName(st)} [DB{TiaFolderLayout.HmiDbNumber(_ws.CurrentPlc, st)}] · 三件套 {TiaFolderLayout.InterlockFcName(st)} / {TiaFolderLayout.HomingFbName(st)} / {TiaFolderLayout.SequenceFbName(st)} · 映射 {TiaFolderLayout.MapInFcName(st)}/Out";
             ScheduleDebouncedTextSync();
         }
 
@@ -1111,6 +1111,60 @@ namespace TiaPlcGen.Desktop.Views
             if (int.TryParse(Txt485Mode.Text, out int rm)) act.Rs485.Mode = rm;
             if (int.TryParse(Txt485Addr.Text, out int ra)) act.Rs485.DataAddress = ra;
             if (int.TryParse(Txt485Len.Text, out int rl)) act.Rs485.DataLength = rl;
+        }
+
+        private void BtnExportExcel_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.Solution == null) return;
+            foreach (var plc in _ws.Solution.Plcs)
+                QuickIoAllocator.NormalizeModuleSignalNames(plc, overwriteAllNames: false);
+
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "导出整机多 PLC 架构与 IO 点表 (Excel / CSV)",
+                FileName = $"{TiaFolderLayout.SafeFolder(_ws.Solution.SolutionName)}_整机架构与IO点表.xlsx",
+                Filter = "Excel 工作簿 (*.xlsx)|*.xlsx|UTF-8 CSV 点表 (*.csv)|*.csv"
+            };
+            if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+
+            try
+            {
+                ExcelProjectIoService.ExportSolutionToExcel(_ws.Solution, _ws.TemplateRepo.GetTemplateDictionary(), dlg.FileName);
+                _ws.ReportStatus($"已导出整机架构与 IO 点表：{dlg.FileName}");
+                if (MessageBox.Show(Window.GetWindow(this),
+                    $"整机《架构与 IO 点表》已导出完成（含 50 套标准功能块模板速查 Sheet2，支持填写可选物理地址后导回）！\n\n文件路径:\n{dlg.FileName}\n\n是否立即打开文件所在目录？",
+                    "Excel 点表导出成功", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                {
+                    System.Diagnostics.Process.Start("explorer.exe", $"/select,\"{dlg.FileName}\"");
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(Window.GetWindow(this), "导出 Excel 点表失败：\n" + ex.Message, "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        private void BtnImportExcel_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws == null) return;
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "从 Excel / CSV 整机点表导入并重建架构拓扑",
+                Filter = "Excel / CSV 点表 (*.xlsx;*.csv)|*.xlsx;*.csv|所有文件 (*.*)|*.*"
+            };
+            if (dlg.ShowDialog(Window.GetWindow(this)) != true) return;
+
+            try
+            {
+                var imported = ExcelProjectIoService.ImportSolutionFromExcelOrCsv(dlg.FileName, _ws.TemplateRepo.GetTemplateDictionary(), out string summary);
+                if (_ws.HasActiveProject) _ws.PushUndoSnapshot();
+                _ws.LoadSolution(imported, ArchSelectedNodeKind.Actuator, summary);
+                MessageBox.Show(Window.GetWindow(this), summary + "\n\n（若表格中填写了物理地址列如 %I0.0 / %Q0.1，导出时将自动生成博途变量表 XML 与编译即用映射代码）", "Excel 导入成功", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(Window.GetWindow(this), "导入 Excel/CSV 点表失败：\n" + ex.Message, "导入提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
         }
 
         private void BtnQuickIo_Click(object sender, RoutedEventArgs e)

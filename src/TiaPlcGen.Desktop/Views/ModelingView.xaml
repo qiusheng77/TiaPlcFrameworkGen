@@ -60,7 +60,7 @@
                         <Border Background="#F8FAFC" BorderBrush="#CBD5E1" BorderThickness="1" CornerRadius="6" Padding="6,0" Margin="12,0,0,0" Height="27" VerticalAlignment="Center">
                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                                 <TextBlock Text="🔍" FontSize="11" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,4,0"/>
-                                <TextBox x:Name="TxtGlobalSearch" Width="168" BorderThickness="0" Background="Transparent" FontSize="11.5"
+                                <TextBox x:Name="TxtGlobalSearch" Width="144" BorderThickness="0" Background="Transparent" FontSize="11.5"
                                          VerticalContentAlignment="Center" ToolTip="输入工位、设备、符号或信号关键词按回车快速定位"
                                          KeyDown="TxtGlobalSearch_KeyDown"/>
                             </StackPanel>
@@ -69,12 +69,14 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button x:Name="BtnUndo" Content="撤销" Style="{StaticResource SecondaryButton}" Height="27" Padding="8,0" FontSize="11.5" Margin="0,0,4,0" ToolTip="撤销上一步 (Ctrl+Z)" IsEnabled="False" Click="BtnUndo_Click"/>
-                        <Button x:Name="BtnRedo" Content="重做" Style="{StaticResource SecondaryButton}" Height="27" Padding="8,0" FontSize="11.5" Margin="0,0,8,0" ToolTip="重做操作 (Ctrl+Y)" IsEnabled="False" Click="BtnRedo_Click"/>
-                        <Button Content="+ 工位" Style="{StaticResource SoftAccentButton}" Height="27" Padding="10,0" FontSize="12" Margin="0,0,5,0" Click="BtnAddSubDevice_Click"/>
-                        <Button Content="+ 设备" Style="{StaticResource SoftAccentButton}" Height="27" Padding="10,0" FontSize="12" Margin="0,0,5,0" Click="BtnAddActuator_Click"/>
-                        <Button Content="批量信号" Style="{StaticResource SecondaryButton}" Height="27" Padding="9,0" FontSize="11.5" Margin="0,0,5,0" Click="BtnQuickIo_Click"/>
-                        <Button Content="校验" Style="{StaticResource SecondaryButton}" Height="27" Padding="10,0" FontSize="11.5" Click="BtnValidateFinish_Click"/>
+                        <Button x:Name="BtnUndo" Content="撤销" Style="{StaticResource SecondaryButton}" Height="27" Padding="7,0" FontSize="11.5" Margin="0,0,4,0" ToolTip="撤销上一步 (Ctrl+Z)" IsEnabled="False" Click="BtnUndo_Click"/>
+                        <Button x:Name="BtnRedo" Content="重做" Style="{StaticResource SecondaryButton}" Height="27" Padding="7,0" FontSize="11.5" Margin="0,0,7,0" ToolTip="重做操作 (Ctrl+Y)" IsEnabled="False" Click="BtnRedo_Click"/>
+                        <Button Content="+ 工位" Style="{StaticResource SoftAccentButton}" Height="27" Padding="9,0" FontSize="12" Margin="0,0,5,0" Click="BtnAddSubDevice_Click"/>
+                        <Button Content="+ 设备" Style="{StaticResource SoftAccentButton}" Height="27" Padding="9,0" FontSize="12" Margin="0,0,5,0" Click="BtnAddActuator_Click"/>
+                        <Button Content="导入Excel" Style="{StaticResource SecondaryButton}" Height="27" Padding="8,0" FontSize="11.5" Margin="0,0,4,0" ToolTip="从《整机架构与IO点表.xlsx / .csv》导入多 PLC 拓扑与物理地址" Click="BtnImportExcel_Click"/>
+                        <Button Content="导出Excel" Style="{StaticResource SecondaryButton}" Height="27" Padding="8,0" FontSize="11.5" Margin="0,0,5,0" ToolTip="导出整机《架构与IO点表.xlsx》（附 50 套标准模板速查表）" Click="BtnExportExcel_Click"/>
+                        <Button Content="批量信号" Style="{StaticResource SecondaryButton}" Height="27" Padding="8,0" FontSize="11.5" Margin="0,0,4,0" Click="BtnQuickIo_Click"/>
+                        <Button Content="校验" Style="{StaticResource SecondaryButton}" Height="27" Padding="9,0" FontSize="11.5" Click="BtnValidateFinish_Click"/>
                     </StackPanel>
                 </Grid>
 
@@ -100,9 +102,9 @@
                 <!-- 情况 A：选中具体【设备节点】（左紧凑 IO 表 + 右可折叠块级 SCL/LAD 预览与切换） -->
                 <Grid x:Name="BottomPanelActuator" Visibility="Visible">
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition x:Name="ColActuatorLeft" Width="1.38*" MinWidth="520"/>
+                        <ColumnDefinition x:Name="ColActuatorLeft" Width="1.52*" MinWidth="540"/>
                         <ColumnDefinition x:Name="ColActuatorSplit" Width="10"/>
-                        <ColumnDefinition x:Name="ColActuatorRight" Width="0.82*" MinWidth="300"/>
+                        <ColumnDefinition x:Name="ColActuatorRight" Width="0.78*" MinWidth="290"/>
                     </Grid.ColumnDefinitions>
 
                     <!-- 左栏：紧凑属性 + 分类级联选型 + 精简 IO 表 -->
@@ -228,17 +230,17 @@
                                 <DataGrid x:Name="GridUnifiedIo" Style="{StaticResource ModernDataGrid}" RowHeight="29" ColumnHeaderHeight="28" FontSize="12"
                                           CellEditEnding="IoGrid_CellEditEnding">
                                     <DataGrid.Columns>
-                                        <DataGridTemplateColumn Header="方向" Width="56" IsReadOnly="True">
+                                        <DataGridTemplateColumn Header="方向" Width="50" IsReadOnly="True">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
-                                                    <Border Background="{Binding BadgeBg}" CornerRadius="4" Padding="6,1" HorizontalAlignment="Left">
+                                                    <Border Background="{Binding BadgeBg}" CornerRadius="4" Padding="5,1" HorizontalAlignment="Left">
                                                         <TextBlock Text="{Binding DirectionText}" Foreground="{Binding BadgeFg}" FontWeight="Bold" FontSize="11"/>
                                                     </Border>
                                                 </DataTemplate>
                                             </DataGridTemplateColumn.CellTemplate>
                                         </DataGridTemplateColumn>
 
-                                        <DataGridTextColumn Header="信号字段名" Binding="{Binding Point.FieldName, UpdateSourceTrigger=PropertyChanged}" Width="148">
+                                        <DataGridTextColumn Header="信号字段名" Binding="{Binding Point.FieldName, UpdateSourceTrigger=PropertyChanged}" Width="136">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FontFamily" Value="Consolas"/>
@@ -249,7 +251,22 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
 
-                                        <DataGridTextColumn Header="类型" Binding="{Binding Point.DataType, UpdateSourceTrigger=PropertyChanged}" Width="50">
+                                        <DataGridTextColumn Header="物理地址" Binding="{Binding Point.PhysicalAddress, UpdateSourceTrigger=PropertyChanged}" Width="68">
+                                            <DataGridTextColumn.HeaderStyle>
+                                                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+                                                    <Setter Property="ToolTip" Value="可选：留空保持纯隔离占位；填写如 %I0.0 / %Q0.1 / %IW64 后将自动生成博途变量表 XML 与编译即用映射语句"/>
+                                                </Style>
+                                            </DataGridTextColumn.HeaderStyle>
+                                            <DataGridTextColumn.ElementStyle>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                                    <Setter Property="Foreground" Value="#0369A1"/>
+                                                    <Setter Property="ToolTip" Value="可选：如 %I0.0 / %Q0.1 / %IW64，留空则不绑定物理IO"/>
+                                                </Style>
+                                            </DataGridTextColumn.ElementStyle>
+                                        </DataGridTextColumn>
+
+                                        <DataGridTextColumn Header="类型" Binding="{Binding Point.DataType, UpdateSourceTrigger=PropertyChanged}" Width="46">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
                                                     <Setter Property="FontFamily" Value="Consolas"/>
@@ -258,12 +275,12 @@
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>
 
-                                        <DataGridTextColumn Header="中文注释" Binding="{Binding Point.Comment, UpdateSourceTrigger=PropertyChanged}" MinWidth="150" Width="*"/>
-                                        <DataGridTextColumn x:Name="ColScaleMin" Header="下限" Binding="{Binding Point.ScaleMin, UpdateSourceTrigger=PropertyChanged}" Width="50" Visibility="Collapsed"/>
-                                        <DataGridTextColumn x:Name="ColScaleMax" Header="上限" Binding="{Binding Point.ScaleMax, UpdateSourceTrigger=PropertyChanged}" Width="50" Visibility="Collapsed"/>
-                                        <DataGridCheckBoxColumn Header="取反" Binding="{Binding Point.InvertSignal, UpdateSourceTrigger=PropertyChanged}" Width="48"/>
+                                        <DataGridTextColumn Header="中文注释" Binding="{Binding Point.Comment, UpdateSourceTrigger=PropertyChanged}" MinWidth="120" Width="*"/>
+                                        <DataGridTextColumn x:Name="ColScaleMin" Header="下限" Binding="{Binding Point.ScaleMin, UpdateSourceTrigger=PropertyChanged}" Width="46" Visibility="Collapsed"/>
+                                        <DataGridTextColumn x:Name="ColScaleMax" Header="上限" Binding="{Binding Point.ScaleMax, UpdateSourceTrigger=PropertyChanged}" Width="46" Visibility="Collapsed"/>
+                                        <DataGridCheckBoxColumn Header="取反" Binding="{Binding Point.InvertSignal, UpdateSourceTrigger=PropertyChanged}" Width="44"/>
 
-                                        <DataGridTemplateColumn Header="操作" Width="48">
+                                        <DataGridTemplateColumn Header="操作" Width="44">
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <Button Content="移除" Foreground="#EF4444" Background="Transparent" BorderThickness="0"

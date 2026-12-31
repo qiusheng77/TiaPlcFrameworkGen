@@ -300,11 +300,25 @@ namespace TiaPlcGen.Desktop
 
             string outDir = Path.Combine(targetParent, $"{TiaFolderLayout.SafeFolder(_ws.Solution.SolutionName)}_{_ws.Solution.TargetTiaVersion}");
             var res = ExportPackageService.ExportSolutionBundle(_ws.Solution, _ws.TemplateRepo.GetTemplateDictionary(), outDir);
-            _ws.ReportStatus($"已导出 {_ws.Solution.Plcs.Count} 台 PLC 共 {res.TotalGeneratedFiles} 个分层文件至 {outDir}");
+
+            int created = res.PlcBundles.Sum(b => b.DiffSummary.CreatedCount);
+            int merged = res.PlcBundles.Sum(b => b.DiffSummary.SmartMergedCount);
+            int preserved = res.PlcBundles.Sum(b => b.DiffSummary.TotalPreservedRegions);
+            int updated = res.PlcBundles.Sum(b => b.DiffSummary.UpdatedCount);
+            int unchanged = res.PlcBundles.Sum(b => b.DiffSummary.UnchangedCount);
+            int wtTags = res.PlcBundles.Sum(b => b.WeintekPackage?.TagCount ?? 0);
+            int wtAlarms = res.PlcBundles.Sum(b => b.WeintekPackage?.AlarmCount ?? 0);
+
+            string diffLine = $"新增 {created} · 无损合并 {merged}（保留 {preserved} 处用户代码区）· 更新 {updated} · 未变 {unchanged}";
+            _ws.ReportStatus($"已导出 {_ws.Solution.Plcs.Count} 台 PLC（{diffLine}）至 {outDir}");
 
             if (MessageBox.Show(this,
-                $"多 PLC 分层框架包已导出（含 {_ws.Solution.Plcs.Count} 台 PLC、集中总控 DB100、tia_manifest.json 与隔离映射清单 CSV）！\n\n输出路径:\n{outDir}\n\n是否立即打开输出文件夹？",
-                "导出成功", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+                $"多 PLC 分层工程与威纶通联产包已导出完成！\n\n" +
+                $"• Round-Trip 增量统计：{diffLine}\n" +
+                $"• 威纶通联产 (04_HMI_Weintek)：{wtTags} 个绝对地址标签 + {wtAlarms} 条精细离散报警\n" +
+                $"• 整机架构点表：已同步导出《整机架构与IO点表.xlsx》（支持后续改表导入）\n\n" +
+                $"输出路径:\n{outDir}\n\n是否立即打开输出文件夹？",
+                "导出成功 (Round-Trip 无损合并)", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
             {
                 Process.Start("explorer.exe", outDir);
             }
@@ -349,13 +363,24 @@ namespace TiaPlcGen.Desktop
             _ws.LoadSolution(SolutionFactory.CreateBlankTemplate(), ArchSelectedNodeKind.Station);
             CaptureCurrent("02_blank_template_created.png");
 
-            // 2b. 选中具体设备节点：验收两级分类级联选择 + 紧凑 IO 表 + 右侧单块 LAD 梯形图实时切换
+            // 2b. 选中具体设备节点：验收两级分类级联选择 + 紧凑 IO 表（含可选物理地址列）+ 右侧单块 LAD 梯形图实时切换
             var demoSol = SolutionFactory.CreateMinimalStarter();
-            demoSol.Plcs[0].SubDevices[0].Actuators[0].BlockLanguage = BlockLanguageMode.Lad;
+            var demoAct = demoSol.Plcs[0].SubDevices[0].Actuators[0];
+            demoAct.BlockLanguage = BlockLanguageMode.Lad;
+            if (demoAct.DiPoints.Count >= 2)
+            {
+                demoAct.DiPoints[0].PhysicalAddress = "%I0.0";
+                demoAct.DiPoints[1].PhysicalAddress = "%I0.1";
+            }
+            if (demoAct.DoPoints.Count >= 2)
+            {
+                demoAct.DoPoints[0].PhysicalAddress = "%Q0.0";
+                demoAct.DoPoints[1].PhysicalAddress = "%Q0.1";
+            }
             _ws.LoadSolution(demoSol, ArchSelectedNodeKind.Actuator);
             CaptureCurrent("02b_actuator_compact_lad.png");
 
-            // 3. 载入起步模板并查看 PLC 根节点的 8 大工业通讯协议与分层目录预览
+            // 3. 载入起步模板并查看 PLC 根节点的 8 大工业通讯协议与分层目录预览（含回原/互锁三件套）
             _ws.LoadSolution(SolutionFactory.CreateMinimalStarter(), ArchSelectedNodeKind.PlcRoot);
             _ws.CurrentPlc.CommSuite.EnableModbusRtuMaster = true;
             _ws.CurrentPlc.CommSuite.EnableModbusTcpServer = true;
@@ -371,13 +396,19 @@ namespace TiaPlcGen.Desktop
             ViewTemplates.SelectCategory("运动控制报文与机器人");
             CaptureCurrent("04_layered_templates.png");
 
-            // 5. 分层代码预览（集中总控 DB100 + 断电保持 DB150）
+            // 5. 分层代码预览（256位精细报警集中总控 DB100 + 回原/互锁三件套 + 断电保持 DB150）
             NavCodePreview.IsChecked = true;
             ViewCodePreview.RefreshOnActivated("55_CentralCtrl.scl");
             CaptureCurrent("05_central_db_code.png");
 
-            ViewCodePreview.RefreshOnActivated("56_ParamRetain.scl");
-            CaptureCurrent("06_retain_param_code.png");
+            ViewCodePreview.RefreshOnActivated("23b_St01_HomingAndInterlock.scl");
+            CaptureCurrent("06_homing_interlock_code.png");
+
+            // 6. 威纶通联产 + C# 高速批量 SDK + 在线联调台
+            NavToolbox.IsChecked = true;
+            ViewToolbox.SelectOnlineTab();
+            ViewToolbox.RefreshOnActivated();
+            CaptureCurrent("07_weintek_online_sdk.png");
         }
 
         protected override void OnClosed(EventArgs e)

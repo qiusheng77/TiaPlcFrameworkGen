@@ -2,7 +2,7 @@
   "Id": "CommTcpSocket",
   "Name": "开放式以太网 TCP Socket (FB_Comm_TcpSocket)",
   "Category": "工业通讯协议",
-  "Description": "基于 TSEND_C / TRCV_C 的标准 TCP Socket 长连接收发框架，适用于视觉相机、扫码枪、机械手与 MES 对接。技术支持-联系QQ:1569491335-齐",
+  "Description": "基于 TSEND_C / TRCV_C 的标准 TCP Socket 长连接收发框架，适用于视觉相机、扫码枪、机械手与 MES 对接。技术支持-联系qiuqi19491001@gmail-齐",
   "IsBuiltIn": true,
   "IsCommProtocol": true,
   "SupportedMethods": [

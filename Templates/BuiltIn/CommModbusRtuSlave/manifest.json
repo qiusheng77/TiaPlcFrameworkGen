@@ -2,7 +2,7 @@
   "Id": "CommModbusRtuSlave",
   "Name": "RS485 Modbus RTU 从站响应 (FB_Comm_ModbusRtuSlave)",
   "Category": "工业通讯协议",
-  "Description": "S7-1200 作为 Modbus RTU 从站对外开放保持寄存器区，自动配置 RS485 两线制半双工 MODE:=4。技术支持-联系QQ:1569491335-齐",
+  "Description": "S7-1200 作为 Modbus RTU 从站对外开放保持寄存器区，自动配置 RS485 两线制半双工 MODE:=4。技术支持-联系qiuqi19491001@gmail-齐",
   "IsBuiltIn": true,
   "IsCommProtocol": true,
   "SupportedMethods": [
