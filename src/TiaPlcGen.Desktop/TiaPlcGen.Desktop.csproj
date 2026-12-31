@@ -94,6 +94,8 @@
       <DependentUpon>QuickIoWindow.xaml</DependentUpon>
       <SubType>Code</SubType>
     </Compile>
+    <Compile Include="Services\UserSettingsService.cs" />
+    <Compile Include="SimpleInputDialog.cs" />
     <Compile Include="..\SharedAssemblyInfo.cs">
       <Link>Properties\SharedAssemblyInfo.cs</Link>
     </Compile>

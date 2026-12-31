@@ -79,8 +79,14 @@ namespace TiaPlcGen.Core.Generators
             };
 
             int idx = 1;
+            var usedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var plc in solution.Plcs)
             {
+                if (string.IsNullOrWhiteSpace(plc.Id) || !usedIds.Add(plc.Id))
+                {
+                    plc.Id = $"plc_{idx:D2}_{Guid.NewGuid().ToString("N").Substring(0, 4)}";
+                    usedIds.Add(plc.Id);
+                }
                 string folderName = $"{idx:D2}_{TiaFolderLayout.SafeFolder(plc.ProjectName)}";
                 string plcOutDir = Path.Combine(outputRootDirectory, folderName);
                 var bundle = ExportProjectBundle(plc, templates, plcOutDir);
@@ -276,8 +282,9 @@ namespace TiaPlcGen.Core.Generators
             if (string.Equals(f.TiaGroupPath, TiaFolderLayout.BlkIoMap, StringComparison.OrdinalIgnoreCase)) return 60;
             if (string.Equals(f.TiaGroupPath, TiaFolderLayout.BlkComm, StringComparison.OrdinalIgnoreCase)) return 70;
             if (fn.StartsWith("50_", StringComparison.OrdinalIgnoreCase)) return 80;
+            if (fn.StartsWith("55_", StringComparison.OrdinalIgnoreCase)) return 85;
             if (fn.Contains("OB1_Main")) return 100;
-            return 85;
+            return 88;
         }
 
         private static void WriteGeneratedFile(string rootDir, GeneratedCodeFile file)
@@ -323,9 +330,12 @@ namespace TiaPlcGen.Core.Generators
             var sb = new StringBuilder();
             sb.AppendLine($"# {project.ProjectName} - 博途分层架构与模块隔离 IO 映射说明");
             sb.AppendLine();
+            sb.AppendLine($"> {AppBranding.ProductName} {AppBranding.Version} | **{AppBranding.SupportTag}**");
+            sb.AppendLine();
             sb.AppendLine($"- **目标博途版本**: `TIA Portal {project.TargetTiaVersion}`");
             sb.AppendLine($"- **控制器型号**: `{project.CpuModel}` (`{project.CpuOrderNumber}`)");
             sb.AppendLine($"- **生成语言模式**: `{project.GenerationMode}`");
+            sb.AppendLine($"- **集中控制/报警总块**: `DB_CentralCtrl` (`DB{TiaFolderLayout.CentralDbNumber(project)}`) | **通讯缓冲块**: `DB_CommData` (`DB{TiaFolderLayout.CommDbNumber(project)}`)");
             sb.AppendLine($"- **隔离信号统计**: `DI: {project.TotalDiCount}` | `DO: {project.TotalDoCount}` | `AI: {project.TotalAiCount}` | `AO: {project.TotalAoCount}`");
             sb.AppendLine();
             sb.AppendLine("## 一、博途项目树文件夹分层结构");
@@ -356,6 +366,8 @@ namespace TiaPlcGen.Core.Generators
         {
             var sb = new StringBuilder();
             sb.AppendLine($"# {solution.SolutionName} - 多 PLC 产线工程总览");
+            sb.AppendLine();
+            sb.AppendLine($"> {AppBranding.ProductName} {AppBranding.Version} | **{AppBranding.SupportTag}**");
             sb.AppendLine();
             sb.AppendLine($"- **PLC 站点总数**: {solution.Plcs.Count} 台");
             sb.AppendLine($"- **默认博途版本**: `TIA Portal {solution.TargetTiaVersion}`");

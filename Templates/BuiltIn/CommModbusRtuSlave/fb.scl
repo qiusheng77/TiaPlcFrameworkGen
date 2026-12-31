@@ -1,0 +1,69 @@
+// =============================================================================
+// 工业通讯模板: RS485 Modbus RTU 从站 (MODE:=4)
+// 技术支持-联系QQ:1569491335-齐
+// =============================================================================
+FUNCTION_BLOCK "FB_Comm_ModbusRtuSlave"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_firstScan : Bool;
+      i_portHwId : PORT := 269;
+      i_baudRate : UDInt := 9600;
+      i_slaveAddr : UInt := 2;
+   END_VAR
+   VAR_OUTPUT 
+      o_portReady : Bool;
+      o_commError : Bool;
+      o_lastStatus : Word;
+   END_VAR
+   VAR 
+      statInitDone : Bool := FALSE;
+      statLoadDone : Bool;
+      statLoadErr : Bool;
+      statLoadStatus : Word;
+      statSlaveNdr : Bool;
+      statSlaveDr : Bool;
+      statSlaveErr : Bool;
+      statSlaveStatus : Word;
+      instCommLoad {InstructionName := 'Modbus_Comm_Load'; LibVersion := '3.0'} : Modbus_Comm_Load;
+      instModbusSlave {InstructionName := 'Modbus_Slave'; LibVersion := '3.0'} : Modbus_Slave;
+   END_VAR
+BEGIN
+   IF #i_firstScan THEN
+      #statInitDone := FALSE;
+   END_IF;
+
+   #instCommLoad.MODE := 4;
+   #instCommLoad(
+      REQ    := NOT #statInitDone,
+      "PORT" := #i_portHwId,
+      BAUD   := #i_baudRate,
+      PARITY := 0,
+      MB_DB  := #instModbusSlave.MB_DB,
+      DONE   => #statLoadDone,
+      ERROR  => #statLoadErr,
+      STATUS => #statLoadStatus
+   );
+   IF #statLoadDone THEN
+      #statInitDone := TRUE;
+   END_IF;
+
+   #instModbusSlave(
+      MB_ADDR     := #i_slaveAddr,
+      MB_HOLD_REG := "DB_CommData".rtuSlaveHoldReg,
+      NDR         => #statSlaveNdr,
+      DR          => #statSlaveDr,
+      ERROR       => #statSlaveErr,
+      STATUS      => #statSlaveStatus
+   );
+
+   #o_portReady := #statInitDone;
+   #o_commError := #statLoadErr OR #statSlaveErr;
+   IF #statSlaveErr THEN
+      #o_lastStatus := #statSlaveStatus;
+   ELSIF #statLoadErr THEN
+      #o_lastStatus := #statLoadStatus;
+   ELSE
+      #o_lastStatus := 16#0000;
+   END_IF;
+END_FUNCTION_BLOCK

@@ -1,0 +1,35 @@
+// =============================================================================
+// 工业通讯模板: RS485 Modbus RTU 主站 (自动注入 MODE:=4)
+// 技术支持-联系QQ:1569491335-齐
+// =============================================================================
+FUNCTION_BLOCK "FB_Comm_RS485"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_firstScan : Bool;
+   END_VAR
+   VAR_OUTPUT 
+      o_portReady : Bool;
+      o_activeIdx : Int;
+   END_VAR
+   VAR 
+      statState : Int := 0;
+      statJobIdx : Int := 0;
+      statReq : Bool := FALSE;
+      statInitReq : Bool := FALSE;
+      statLoadDone : Bool;
+      statLoadErr : Bool;
+      statLoadStatus : Word;
+      statMasterDone : Bool;
+      statMasterBusy : Bool;
+      statMasterErr : Bool;
+      statMasterStatus : Word;
+      instCommLoad {InstructionName := 'Modbus_Comm_Load'; LibVersion := '3.0'} : Modbus_Comm_Load;
+      instModbusMaster {InstructionName := 'Modbus_Master'; LibVersion := '2.4'} : Modbus_Master;
+      instWatchdog {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   // 由框架生成器根据当前 PLC 勾选的 RS485 从站列表自动展开队列轮询
+   #o_portReady := (#statState >= 10);
+   #o_activeIdx := #statJobIdx;
+END_FUNCTION_BLOCK

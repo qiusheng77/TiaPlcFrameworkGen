@@ -44,6 +44,8 @@ namespace TiaPlcGen.Core.Models
         public string Category { get; set; } = "通用执行器";
         public string Description { get; set; } = string.Empty;
         public bool IsBuiltIn { get; set; }
+        /// <summary>是否为工业通讯协议类标准模板（归类在模板库「工业通讯协议」分层）</summary>
+        public bool IsCommProtocol { get; set; }
 
         /// <summary>该标准模板内置支持的控制方法标签列表（如：正反点动、绝对定位、回原点、多段速等）</summary>
         public List<string> SupportedMethods { get; set; } = new List<string>();

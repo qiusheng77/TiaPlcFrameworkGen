@@ -40,11 +40,22 @@ namespace TiaPlcGen.Desktop
 
             try
             {
-                // 1. 验证外置模板库加载
+                // 1. 验证外置分层模板库加载（11 执行器 + 8 工业通讯协议）及自定义分层管理
                 string tplDir = MainWindow.LocateTemplatesDirectory();
                 var repo = new TemplateRepository(tplDir);
                 int count = repo.Reload();
-                Assert(count >= 11, $"外置标准模板库加载含 8 大专业电机控制方法 (实际加载={count})");
+                var cats = repo.GetAllCategories();
+                Assert(count >= 19 && cats.Contains("电机与运动控制") && cats.Contains("气动执行器") && cats.Contains("工业通讯协议"),
+                    $"外置分层模板库加载完整 (模板总数={count}, 分层数={cats.Count}: {string.Join("/", cats)})");
+
+                bool catAdded = repo.AddCategory("测试分层A");
+                bool catRenamed = repo.RenameCategory("测试分层A", "测试分层B");
+                bool catDeleted = repo.DeleteCategory("测试分层B", out _);
+                Assert(catAdded && catRenamed && catDeleted, "模板库分层目录新增/重命名/删除管理通过");
+
+                var minimalSol = PlcSolutionConfig.CreateMinimalStarterSolution();
+                Assert(minimalSol.Plcs.Count == 1 && minimalSol.Plcs[0].SubDevices.Count == 1 && minimalSol.Plcs[0].SubDevices[0].Actuators.Count == 1,
+                    "默认极简起步模板验证 (1台PLC / 1个工位 / 1台示例设备)");
 
                 // 2. 验证外部博途 .scl 文件解析与自定义模板热入库/清理
                 string tempScl = Path.Combine(Path.GetTempPath(), "FB_TestServo_External.scl");
@@ -98,7 +109,7 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                 Assert(sdkCode.Contains("SiemensS7Net") && sdkCode.Contains("DB101.0.0") && sdkCode.Contains("DB102.0.0"),
                     "基于本地 HslCommunication 的多工位独立 DB_HMI_StXX C# 上位机 SDK 生成");
 
-                // 6. 验证多 PLC 解决方案混合模式（SCL + 原生梯形图 LAD XML）分层导出与 tia_manifest.json
+                // 6. 验证多 PLC + 集中总控 DB100 + 全部 8 大工业通讯协议的混合模式分层导出
                 sol.TargetTiaVersion = TiaVersion.V21;
                 sol.GenerationMode = CodeGenMode.HybridSclLad;
                 foreach (var p in sol.Plcs)
@@ -106,6 +117,15 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                     p.TargetTiaVersion = TiaVersion.V21;
                     p.GenerationMode = CodeGenMode.HybridSclLad;
                 }
+                // 在 PLC1 上全量开启 8 大工业通讯协议，校验全部代码生成与拓扑
+                plc1.CommSuite.EnableModbusRtuMaster = true;
+                plc1.CommSuite.EnableModbusRtuSlave = true;
+                plc1.CommSuite.EnableModbusTcpClient = true;
+                plc1.CommSuite.EnableModbusTcpServer = true;
+                plc1.CommSuite.EnableS7PutGet = true;
+                plc1.CommSuite.EnableTcpSocket = true;
+                plc1.CommSuite.EnableSerialPtp = true;
+                plc1.CommSuite.EnableProfinetIo = true;
 
                 string outSolDir = Path.Combine(Path.GetTempPath(), "TiaPlcGen_SelfTest_MultiPlc_V21");
                 if (Directory.Exists(outSolDir)) Directory.Delete(outSolDir, true);
@@ -128,15 +148,40 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                                     groupSet.Any(g => g.StartsWith(TiaFolderLayout.BlkStations + "/St02_"));
                 Assert(hasAllLayers, $"博途程序块与数据类型全套分层文件夹清单校验通过 (分组数={groupSet.Count})");
 
-                // 验证顺序：FB_St01_Devices.xml 必须在工位单背景 24_St01_DB_Inst.scl 之前，OB1_Main.xml 必须在单背景之后
+                // 验证顺序：FB_St01_Devices.xml < 24_St01_DB_Inst.scl < 55_CentralCtrl.scl < OB1_Main.xml
                 int idxDevXml = manifest1.Items.FindIndex(i => i.FileName == "FB_St01_Devices.xml");
                 int idxStInst = manifest1.Items.FindIndex(i => i.FileName == "24_St01_DB_Inst.scl");
+                int idxCentral = manifest1.Items.FindIndex(i => i.FileName == "55_CentralCtrl.scl");
                 int idxOb1Xml = manifest1.Items.FindIndex(i => i.FileName == "OB1_Main.xml");
-                Assert(idxDevXml >= 0 && idxStInst > idxDevXml && idxOb1Xml > idxStInst,
-                    $"Openness 跨 SCL/LAD 拓扑依赖导入顺序正确 (FB_Devices@{idxDevXml} < StationInstDB@{idxStInst} < OB1@{idxOb1Xml})");
+                Assert(idxDevXml >= 0 && idxStInst > idxDevXml && idxCentral > idxStInst && idxOb1Xml > idxCentral,
+                    $"Openness 跨 SCL/LAD 拓扑依赖导入顺序正确 (FB_Devices@{idxDevXml} < InstDB@{idxStInst} < CentralDB@{idxCentral} < OB1@{idxOb1Xml})");
 
-                // 严格校验绝不生成非法的全局 DB 嵌套 FB 语法（全局 DATA_BLOCK VAR 中严禁以 FB 作为变量类型）
-                var illegalGlobalInstRegex = new Regex(@"DATA_BLOCK\s+""[^""]+""[\s\S]*?VAR\b[\s\S]*?:\s*""FB_", RegexOptions.IgnoreCase);
+                // 验证集中报警/手动/自动总控 DB_CentralCtrl [DB100] 与技术支持标记
+                string centralSclPath = Directory.GetFiles(plc1BundleDir, "55_CentralCtrl.scl", SearchOption.AllDirectories).First();
+                string centralScl = File.ReadAllText(centralSclPath, Encoding.UTF8);
+                Assert(centralScl.Contains("DB_CentralCtrl") && centralScl.Contains("FC_Central_PreSync") &&
+                       centralScl.Contains("FC_Central_PostSync") && centralScl.Contains("alarmWords") &&
+                       centralScl.Contains(AppBranding.SupportTag) &&
+                       manifest1.BlockNumbers.TryGetValue("DB_CentralCtrl", out int cDb) && cDb == 100,
+                    "集中报警/手动/自动总控 DB_CentralCtrl [DB100] 与技术支持水印验证通过");
+
+                // 验证 8 大工业通讯协议全部生成在统一 FB_Comm_Manager 下
+                string commAllPath = Directory.GetFiles(plc1BundleDir, "40_Communication.scl", SearchOption.AllDirectories).First();
+                string commAllTxt = File.ReadAllText(commAllPath, Encoding.UTF8);
+                bool all8CommOk = commAllTxt.Contains("FB_Comm_RS485") &&
+                                  commAllTxt.Contains("FB_Comm_ModbusRtuSlave") &&
+                                  commAllTxt.Contains("FB_Comm_Ethernet") &&
+                                  commAllTxt.Contains("FB_Comm_ModbusTcpServer") &&
+                                  commAllTxt.Contains("FB_Comm_S7PutGet") &&
+                                  commAllTxt.Contains("FB_Comm_TcpSocket") &&
+                                  commAllTxt.Contains("FB_Comm_SerialPtp") &&
+                                  commAllTxt.Contains("FB_Comm_ProfinetIo") &&
+                                  commAllTxt.Contains("FB_Comm_Manager") &&
+                                  commAllTxt.Contains("DB_Inst_CommMgr");
+                Assert(all8CommOk, "8 大工业通讯协议（RTU主/从、TCP客/服、S7 PUT/GET、TCP Socket、自由口PtP、PROFINET IO）与统一管理器生成验证通过");
+
+                // 严格校验绝不生成非法的全局 DB 嵌套 FB 语法（逐个 DATA_BLOCK 块内检查，严禁在全局 DB 的 VAR 中以 FB 作为变量类型）
+                var illegalGlobalInstRegex = new Regex(@"DATA_BLOCK\s+""[^""]+""(?:(?!END_DATA_BLOCK)[\s\S])*?\bVAR\b(?:(?!END_VAR)[\s\S])*?:\s*""FB_", RegexOptions.IgnoreCase);
                 var illegalGlobalInstFiles = new List<string>();
                 foreach (var sclFile in Directory.GetFiles(outSolDir, "*.scl", SearchOption.AllDirectories))
                 {
@@ -280,6 +325,16 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                             p.TargetTiaVersion = TiaVersion.V21;
                             p.GenerationMode = mode;
                         }
+                        // 在 PLC1 上启用全部 8 大工业通讯协议，使用真实博途 V21 编译器严测全部指令语法与版本号！
+                        var cs1 = sol.Plcs[0].CommSuite;
+                        cs1.EnableModbusRtuMaster = true;
+                        cs1.EnableModbusRtuSlave = true;
+                        cs1.EnableModbusTcpClient = true;
+                        cs1.EnableModbusTcpServer = true;
+                        cs1.EnableS7PutGet = true;
+                        cs1.EnableTcpSocket = true;
+                        cs1.EnableSerialPtp = true;
+                        cs1.EnableProfinetIo = true;
 
                         string bundleDir = Path.Combine(Path.GetTempPath(), $"TiaPlcGen_V21Verify_{mode}");
                         if (Directory.Exists(bundleDir)) Directory.Delete(bundleDir, true);

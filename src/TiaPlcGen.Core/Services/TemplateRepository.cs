@@ -35,30 +35,200 @@ namespace TiaPlcGen.Core.Services
     }
 
     /// <summary>
-    /// 开放式外部模板仓库管理器（支持热扫描 ./Templates/BuiltIn 与 ./Templates/Custom，及外部博途块解析入库）
+    /// 外置模板库分层分类配置文件（保存于 Templates/categories.json）
+    /// </summary>
+    public class TemplateCategoryStore
+    {
+        public List<string> Categories { get; set; } = new List<string>
+        {
+            "电机与运动控制",
+            "气动执行器",
+            "工业通讯协议",
+            "传感器与模拟量"
+        };
+
+        /// <summary>用户手动调整的模板所属分层映射（模板ID -> 分层名称）</summary>
+        public Dictionary<string, string> CategoryOverrides { get; set; } = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// 开放式外部模板仓库管理器（支持热扫描 ./Templates/BuiltIn 与 ./Templates/Custom，支持分层分类增删改移与外部博途块入库）
     /// </summary>
     public class TemplateRepository
     {
+        public static readonly string[] DefaultCategories =
+        {
+            "电机与运动控制",
+            "气动执行器",
+            "工业通讯协议",
+            "传感器与模拟量"
+        };
+
         public string RootTemplatesDir { get; }
         public string BuiltInDir => Path.Combine(RootTemplatesDir, "BuiltIn");
         public string CustomDir => Path.Combine(RootTemplatesDir, "Custom");
+        public string CategoryStorePath => Path.Combine(RootTemplatesDir, "categories.json");
 
         private readonly Dictionary<string, ActuatorTemplate> _templates = new Dictionary<string, ActuatorTemplate>(StringComparer.OrdinalIgnoreCase);
+        private TemplateCategoryStore _categoryStore = new TemplateCategoryStore();
 
         public TemplateRepository(string rootTemplatesDir)
         {
             RootTemplatesDir = rootTemplatesDir;
             Directory.CreateDirectory(BuiltInDir);
             Directory.CreateDirectory(CustomDir);
+            LoadCategoryStore();
+        }
+
+        private void LoadCategoryStore()
+        {
+            try
+            {
+                if (File.Exists(CategoryStorePath))
+                {
+                    var loaded = JsonConvert.DeserializeObject<TemplateCategoryStore>(File.ReadAllText(CategoryStorePath, Encoding.UTF8));
+                    if (loaded != null) _categoryStore = loaded;
+                }
+            }
+            catch
+            {
+                _categoryStore = new TemplateCategoryStore();
+            }
+
+            if (_categoryStore.Categories == null) _categoryStore.Categories = new List<string>();
+            if (_categoryStore.CategoryOverrides == null) _categoryStore.CategoryOverrides = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var def in DefaultCategories)
+            {
+                if (!_categoryStore.Categories.Contains(def, StringComparer.OrdinalIgnoreCase))
+                    _categoryStore.Categories.Add(def);
+            }
+        }
+
+        private void SaveCategoryStore()
+        {
+            try
+            {
+                Directory.CreateDirectory(RootTemplatesDir);
+                File.WriteAllText(CategoryStorePath, JsonConvert.SerializeObject(_categoryStore, Formatting.Indented), new UTF8Encoding(false));
+            }
+            catch
+            {
+                // 只读目录保护
+            }
+        }
+
+        public List<string> GetAllCategories()
+        {
+            var list = new List<string>();
+            foreach (var c in _categoryStore.Categories)
+            {
+                if (!string.IsNullOrWhiteSpace(c) && !list.Contains(c, StringComparer.OrdinalIgnoreCase))
+                    list.Add(c);
+            }
+            foreach (var tpl in _templates.Values)
+            {
+                if (!string.IsNullOrWhiteSpace(tpl.Category) && !list.Contains(tpl.Category, StringComparer.OrdinalIgnoreCase))
+                    list.Add(tpl.Category);
+            }
+            return list;
+        }
+
+        public bool AddCategory(string name)
+        {
+            string clean = (name ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(clean)) return false;
+            if (_categoryStore.Categories.Contains(clean, StringComparer.OrdinalIgnoreCase)) return false;
+            _categoryStore.Categories.Add(clean);
+            SaveCategoryStore();
+            return true;
+        }
+
+        public bool RenameCategory(string oldName, string newName)
+        {
+            string oldClean = (oldName ?? string.Empty).Trim();
+            string newClean = (newName ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(oldClean) || string.IsNullOrEmpty(newClean)) return false;
+            if (string.Equals(oldClean, newClean, StringComparison.OrdinalIgnoreCase)) return false;
+            if (_categoryStore.Categories.Contains(newClean, StringComparer.OrdinalIgnoreCase)) return false;
+
+            int idx = _categoryStore.Categories.FindIndex(c => string.Equals(c, oldClean, StringComparison.OrdinalIgnoreCase));
+            if (idx >= 0) _categoryStore.Categories[idx] = newClean;
+            else _categoryStore.Categories.Add(newClean);
+
+            foreach (var tpl in _templates.Values.Where(t => string.Equals(t.Category, oldClean, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                MoveTemplateToCategory(tpl.Id, newClean, persistStore: false);
+            }
+
+            SaveCategoryStore();
+            return true;
+        }
+
+        public bool DeleteCategory(string name, out string errorMsg)
+        {
+            errorMsg = string.Empty;
+            string clean = (name ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(clean)) { errorMsg = "分层名称无效。"; return false; }
+            if (DefaultCategories.Contains(clean, StringComparer.OrdinalIgnoreCase))
+            {
+                errorMsg = $"「{clean}」为系统核心分层，不可删除（可新建或删除自定义分层）。";
+                return false;
+            }
+
+            // 将该分层下的模板回迁至默认分层
+            foreach (var tpl in _templates.Values.Where(t => string.Equals(t.Category, clean, StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                string fallback = tpl.IsCommProtocol ? "工业通讯协议" : "电机与运动控制";
+                MoveTemplateToCategory(tpl.Id, fallback, persistStore: false);
+            }
+
+            _categoryStore.Categories.RemoveAll(c => string.Equals(c, clean, StringComparison.OrdinalIgnoreCase));
+            SaveCategoryStore();
+            return true;
+        }
+
+        public bool MoveTemplateToCategory(string templateId, string targetCategory, bool persistStore = true)
+        {
+            string cat = (targetCategory ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(cat) || !_templates.TryGetValue(templateId, out var tpl)) return false;
+
+            if (!_categoryStore.Categories.Contains(cat, StringComparer.OrdinalIgnoreCase))
+                _categoryStore.Categories.Add(cat);
+
+            tpl.Category = cat;
+            _categoryStore.CategoryOverrides[tpl.Id] = cat;
+
+            if (!tpl.IsBuiltIn && !string.IsNullOrWhiteSpace(tpl.DirectoryPath))
+            {
+                string manifestPath = Path.Combine(tpl.DirectoryPath, "manifest.json");
+                if (File.Exists(manifestPath))
+                    File.WriteAllText(manifestPath, JsonConvert.SerializeObject(tpl, Formatting.Indented), new UTF8Encoding(false));
+            }
+
+            if (persistStore) SaveCategoryStore();
+            return true;
         }
 
         public IReadOnlyList<ActuatorTemplate> GetAllTemplates()
         {
             return _templates.Values
-                .OrderByDescending(t => t.IsBuiltIn)
+                .OrderBy(t => GetCategorySortRank(t.Category))
                 .ThenBy(t => t.Category)
+                .ThenByDescending(t => t.IsBuiltIn)
                 .ThenBy(t => t.Name)
                 .ToList();
+        }
+
+        public IReadOnlyList<ActuatorTemplate> GetActuatorTemplates()
+        {
+            return GetAllTemplates().Where(t => !t.IsCommProtocol).ToList();
+        }
+
+        private int GetCategorySortRank(string cat)
+        {
+            int idx = _categoryStore.Categories.FindIndex(c => string.Equals(c, cat, StringComparison.OrdinalIgnoreCase));
+            return idx >= 0 ? idx : 999;
         }
 
         public IDictionary<string, ActuatorTemplate> GetTemplateDictionary() => _templates;
@@ -74,6 +244,7 @@ namespace TiaPlcGen.Core.Services
         /// </summary>
         public int Reload()
         {
+            LoadCategoryStore();
             _templates.Clear();
             LoadCategoryDirectory(BuiltInDir, isBuiltIn: true);
             LoadCategoryDirectory(CustomDir, isBuiltIn: false);
@@ -97,6 +268,11 @@ namespace TiaPlcGen.Core.Services
 
                     tpl.IsBuiltIn = isBuiltIn;
                     tpl.DirectoryPath = dir;
+
+                    if (_categoryStore.CategoryOverrides.TryGetValue(tpl.Id, out string overrideCat) && !string.IsNullOrWhiteSpace(overrideCat))
+                        tpl.Category = overrideCat;
+                    else if (!string.IsNullOrWhiteSpace(tpl.Category) && !_categoryStore.Categories.Contains(tpl.Category, StringComparer.OrdinalIgnoreCase))
+                        _categoryStore.Categories.Add(tpl.Category);
 
                     string udtPath = Path.Combine(dir, "udt.scl");
                     if (File.Exists(udtPath))

@@ -1,0 +1,17 @@
+{
+  "Id": "CommModbusRtuSlave",
+  "Name": "RS485 Modbus RTU 从站响应 (FB_Comm_ModbusRtuSlave)",
+  "Category": "工业通讯协议",
+  "Description": "S7-1200 作为 Modbus RTU 从站对外开放保持寄存器区，自动配置 RS485 两线制半双工 MODE:=4。技术支持-联系QQ:1569491335-齐",
+  "IsBuiltIn": true,
+  "IsCommProtocol": true,
+  "SupportedMethods": [
+    "RS485两线制自动注入 MODE:=4",
+    "Modbus_Slave 从站保持寄存器开放",
+    "主站访问计数与通信状态监控",
+    "错误码实时锁存诊断"
+  ],
+  "FbName": "FB_Comm_ModbusRtuSlave",
+  "UdtName": "",
+  "NonOptimizedByteSize": 0
+}

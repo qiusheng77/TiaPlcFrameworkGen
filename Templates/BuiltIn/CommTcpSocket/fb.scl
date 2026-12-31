@@ -1,0 +1,81 @@
+// =============================================================================
+// 工业通讯模板: 开放式以太网 TCP Socket (TSEND_C / TRCV_C)
+// 技术支持-联系QQ:1569491335-齐
+// =============================================================================
+FUNCTION_BLOCK "FB_Comm_TcpSocket"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_enable : Bool := TRUE;
+      i_sendTrigger : Bool := FALSE;
+      i_sendLen : UDInt := 16;
+   END_VAR
+   VAR_OUTPUT 
+      o_recvNew : Bool;
+      o_recvLen : UDInt;
+      o_error : Bool;
+      o_status : Word;
+   END_VAR
+   VAR 
+      statConn {InstructionName := 'TCON_IP_v4'; LibVersion := '1.0'} : TCON_IP_v4;
+      instSend {InstructionName := 'TSEND_C'; LibVersion := '3.2'} : TSEND_C;
+      instRecv {InstructionName := 'TRCV_C'; LibVersion := '3.2'} : TRCV_C;
+      statSendDone : Bool;
+      statSendBusy : Bool;
+      statSendErr : Bool;
+      statSendStatus : Word;
+      statRecvDone : Bool;
+      statRecvBusy : Bool;
+      statRecvErr : Bool;
+      statRecvStatus : Word;
+      statRecvLen : UDInt;
+   END_VAR
+BEGIN
+   #statConn.InterfaceId := 64;
+   #statConn.ID := 20;
+   #statConn.ConnectionType := 11;
+   #statConn.ActiveEstablished := TRUE;
+   #statConn.RemoteAddress.ADDR[1] := 192;
+   #statConn.RemoteAddress.ADDR[2] := 168;
+   #statConn.RemoteAddress.ADDR[3] := 0;
+   #statConn.RemoteAddress.ADDR[4] := 80;
+   #statConn.RemotePort := 2000;
+   #statConn.LocalPort := 2000;
+
+   #instSend(
+      REQ     := #i_enable AND #i_sendTrigger,
+      CONT    := #i_enable,
+      LEN     := #i_sendLen,
+      CONNECT := #statConn,
+      DATA    := "DB_CommData".socketSendBuf,
+      DONE    => #statSendDone,
+      BUSY    => #statSendBusy,
+      ERROR   => #statSendErr,
+      STATUS  => #statSendStatus
+   );
+
+   #instRecv(
+      EN_R     := #i_enable,
+      CONT     := #i_enable,
+      LEN      := 0,
+      CONNECT  := #statConn,
+      DATA     := "DB_CommData".socketRecvBuf,
+      ADHOC    := TRUE,
+      DONE     => #statRecvDone,
+      BUSY     => #statRecvBusy,
+      ERROR    => #statRecvErr,
+      STATUS   => #statRecvStatus,
+      RCVD_LEN => #statRecvLen
+   );
+
+   #o_recvNew := #statRecvDone;
+   #o_recvLen := #statRecvLen;
+   #o_error := #statSendErr OR #statRecvErr;
+   IF #statSendErr THEN
+      #o_status := #statSendStatus;
+   ELSIF #statRecvErr THEN
+      #o_status := #statRecvStatus;
+   ELSE
+      #o_status := 16#0000;
+   END_IF;
+END_FUNCTION_BLOCK

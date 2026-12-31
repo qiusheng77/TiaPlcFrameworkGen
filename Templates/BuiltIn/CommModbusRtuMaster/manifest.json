@@ -1,0 +1,18 @@
+{
+  "Id": "CommModbusRtuMaster",
+  "Name": "RS485 Modbus RTU 主站轮询 (FB_Comm_RS485)",
+  "Category": "工业通讯协议",
+  "Description": "S7-1200 CB1241/CM1241 RS485 两线制半双工主站：自动注入 MODE:=4，支持多从站队列轮询、看门狗超时切站与错误计数。技术支持-联系QQ:1569491335-齐",
+  "IsBuiltIn": true,
+  "IsCommProtocol": true,
+  "SupportedMethods": [
+    "RS485两线制自动注入 MODE:=4",
+    "Modbus_Comm_Load 端口初始化",
+    "多从站任务队列顺序轮询",
+    "单站1秒超时看门狗自动跳站",
+    "通信成功/失败计数与错误码锁存"
+  ],
+  "FbName": "FB_Comm_RS485",
+  "UdtName": "typeModbusJob",
+  "NonOptimizedByteSize": 0
+}

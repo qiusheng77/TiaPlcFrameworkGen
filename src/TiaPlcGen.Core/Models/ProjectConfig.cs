@@ -50,6 +50,62 @@ namespace TiaPlcGen.Core.Models
         /// <summary>工程中包含的多台 PLC 站点列表</summary>
         public List<PlcProjectConfig> Plcs { get; set; } = new List<PlcProjectConfig>();
 
+        /// <summary>
+        /// 极简默认起步模板（1 台 PLC -> 1 个工位 -> 1 台示例设备，界面干净清爽，其余按需自由添加）
+        /// </summary>
+        public static PlcSolutionConfig CreateMinimalStarterSolution()
+        {
+            var sol = new PlcSolutionConfig
+            {
+                SolutionName = "S71200_标准程序框架",
+                TargetTiaVersion = TiaVersion.V21,
+                GenerationMode = CodeGenMode.AllScl
+            };
+
+            var plc = new PlcProjectConfig
+            {
+                Id = "plc_01",
+                ProjectName = "PLC_01",
+                TargetTiaVersion = sol.TargetTiaVersion,
+                GenerationMode = sol.GenerationMode,
+                CpuModel = "CPU 1214C DC/DC/DC",
+                CpuOrderNumber = "6ES7 214-1AG40-0XB0/V4.4",
+                PlcIpAddress = "192.168.0.10",
+                HmiDbBaseNumber = 100
+            };
+
+            var st1 = new SubDeviceConfig
+            {
+                Id = "sub_01",
+                Name = "工位1",
+                Description = "默认起步工位模块",
+                CodePrefix = "St01",
+                GenerateSequenceBlock = true
+            };
+
+            st1.Actuators.Add(new ActuatorConfig
+            {
+                Id = "act_01",
+                Name = "示例气缸",
+                SymbolName = "Cyl_01",
+                TemplateId = "CylinderDouble",
+                DiPoints = new List<IoPointConfig>
+                {
+                    new IoPointConfig { Direction = IoDirection.DI, Role = "homeSensor", FieldName = "Cyl_01_Home", DataType = "Bool", Comment = "示例气缸-原位开关" },
+                    new IoPointConfig { Direction = IoDirection.DI, Role = "workSensor", FieldName = "Cyl_01_Work", DataType = "Bool", Comment = "示例气缸-动位开关" }
+                },
+                DoPoints = new List<IoPointConfig>
+                {
+                    new IoPointConfig { Direction = IoDirection.DO, Role = "homeValve", FieldName = "Cyl_01_ToHome", DataType = "Bool", Comment = "示例气缸-原位电磁阀" },
+                    new IoPointConfig { Direction = IoDirection.DO, Role = "workValve", FieldName = "Cyl_01_ToWork", DataType = "Bool", Comment = "示例气缸-动位电磁阀" }
+                }
+            });
+
+            plc.SubDevices.Add(st1);
+            sol.Plcs.Add(plc);
+            return sol;
+        }
+
         public static PlcSolutionConfig CreateSampleSolution()
         {
             var sol = new PlcSolutionConfig
@@ -88,9 +144,12 @@ namespace TiaPlcGen.Core.Models
         public CodeGenMode GenerationMode { get; set; } = CodeGenMode.AllScl;
 
         public string PlcIpAddress { get; set; } = "192.168.0.10";
-        /// <summary>各工位独立非优化 HMI 数据块的起始编号（如 100 -> 工位1=DB101, 工位2=DB102）</summary>
+        /// <summary>各工位独立非优化 HMI 数据块的起始编号（如 100 -> 集中总控 DB100, 工位1=DB101, 工位2=DB102）</summary>
         public int HmiDbBaseNumber { get; set; } = 100;
         public bool PreserveExistingSequenceBlocks { get; set; } = true;
+
+        /// <summary>本台 PLC 启用的工业通讯协议套件配置（支持 8 大主流协议）</summary>
+        public PlcCommSuiteConfig CommSuite { get; set; } = new PlcCommSuiteConfig();
 
         public List<SubDeviceConfig> SubDevices { get; set; } = new List<SubDeviceConfig>();
         public List<Rs485PortConfig> Rs485Ports { get; set; } = new List<Rs485PortConfig>
@@ -403,5 +462,68 @@ namespace TiaPlcGen.Core.Models
         public int DataLength { get; set; } = 6;
         public int ConnectionId { get; set; } = 1;
         public string Remark { get; set; } = string.Empty;
+    }
+
+    /// <summary>
+    /// 单台 S7-1200 PLC 的全套工业通讯协议配置（Modbus RTU主/从、Modbus TCP客/服、S7 PUT/GET、TCP Socket、自由口PtP、PROFINET IO）
+    /// </summary>
+    public class PlcCommSuiteConfig
+    {
+        // 1. RS485 Modbus RTU 主站（若设备勾选 UseRs485 也会自动启用）
+        public bool EnableModbusRtuMaster { get; set; } = false;
+
+        // 2. RS485 Modbus RTU 从站
+        public bool EnableModbusRtuSlave { get; set; } = false;
+        public int RtuSlaveHwId { get; set; } = 269;
+        public int RtuSlaveBaudRate { get; set; } = 9600;
+        public int RtuSlaveAddress { get; set; } = 2;
+
+        // 3. 以太网 Modbus TCP 客户端（若设备勾选 UseEthernet 也会自动启用）
+        public bool EnableModbusTcpClient { get; set; } = false;
+
+        // 4. 以太网 Modbus TCP 服务器（供 MES / 上位机 / 第三方 PLC 读写）
+        public bool EnableModbusTcpServer { get; set; } = false;
+        public int TcpServerConnId { get; set; } = 10;
+        public int TcpServerPort { get; set; } = 502;
+
+        // 5. 西门子 S7 通讯 PUT / GET（多 PLC 跨站点数据交互）
+        public bool EnableS7PutGet { get; set; } = false;
+        public int S7ConnectionId { get; set; } = 256; // 16#0100 (在博途网络视图建立 S7 连接的本地 ID)
+        public int S7PartnerDbNumber { get; set; } = 200;
+        public int S7ExchangeBytes { get; set; } = 16;
+
+        // 6. 开放式以太网 TCP Socket（TSEND_C / TRCV_C：对接扫码枪、视觉相机、机械手、MES）
+        public bool EnableTcpSocket { get; set; } = false;
+        public int SocketConnId { get; set; } = 20;
+        public string SocketRemoteIp { get; set; } = "192.168.0.80";
+        public int SocketRemotePort { get; set; } = 2000;
+        public int SocketLocalPort { get; set; } = 2000;
+        public bool SocketActiveConnect { get; set; } = true;
+
+        // 7. 自由口串口 PtP（Send_P2P / Receive_P2P：称重仪表、条码枪、打标机）
+        public bool EnableSerialPtp { get; set; } = false;
+        public int PtpPortHwId { get; set; } = 269;
+
+        // 8. PROFINET IO / 智能设备 I-Device 报文握手与看门狗监控
+        public bool EnableProfinetIo { get; set; } = false;
+        public string ProfinetPartnerName { get; set; } = "PN_Partner_01";
+        public int ProfinetWatchdogMs { get; set; } = 2000;
+
+        /// <summary>返回当前 PLC 启用的通讯协议中文摘要</summary>
+        public List<string> GetEnabledProtocolLabels(PlcProjectConfig ownerPlc)
+        {
+            var list = new List<string>();
+            bool hasRs485Dev = ownerPlc != null && ownerPlc.SubDevices.Any(s => s.Actuators.Any(a => a.UseRs485));
+            bool hasEthDev = ownerPlc != null && ownerPlc.SubDevices.Any(s => s.Actuators.Any(a => a.UseEthernet));
+            if (EnableModbusRtuMaster || hasRs485Dev) list.Add("Modbus RTU主站");
+            if (EnableModbusRtuSlave) list.Add("Modbus RTU从站");
+            if (EnableModbusTcpClient || hasEthDev) list.Add("Modbus TCP客户端");
+            if (EnableModbusTcpServer) list.Add("Modbus TCP服务器");
+            if (EnableS7PutGet) list.Add("S7 PUT/GET");
+            if (EnableTcpSocket) list.Add("TCP Socket");
+            if (EnableSerialPtp) list.Add("自由口 PtP");
+            if (EnableProfinetIo) list.Add("PROFINET IO报文");
+            return list;
+        }
     }
 }

@@ -1,0 +1,21 @@
+// =============================================================================
+// 工业通讯模板: 以太网 Modbus TCP 客户端 (MB_CLIENT)
+// 技术支持-联系QQ:1569491335-齐
+// =============================================================================
+FUNCTION_BLOCK "FB_Comm_Ethernet"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_enable : Bool := TRUE;
+   END_VAR
+   VAR 
+      instMbClient_1 {InstructionName := 'MB_CLIENT'; LibVersion := '6.0'} : MB_CLIENT;
+      statConn_1 {InstructionName := 'TCON_IP_v4'; LibVersion := '1.0'} : TCON_IP_v4;
+      statDone_1 : Bool;
+      statBusy_1 : Bool;
+      statErr_1 : Bool;
+      statStatus_1 : Word;
+   END_VAR
+BEGIN
+   // 由框架生成器根据当前 PLC 绑定的以太网设备自动生成连接参数
+END_FUNCTION_BLOCK

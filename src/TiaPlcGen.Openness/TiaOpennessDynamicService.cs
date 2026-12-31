@@ -166,13 +166,20 @@ namespace TiaPlcGen.Openness
             PlcSolutionConfig solution,
             IDictionary<string, string> plcBundleDirsById,
             string targetProjectsParentDir,
-            out string createdApFilePath)
+            out string createdApFilePath,
+            Action<string> onProgress = null)
         {
             EnsureBound();
             if (solution == null || solution.Plcs.Count == 0)
                 throw new ArgumentException("解决方案中至少需要包含 1 台 PLC 站点。");
 
             var logs = new List<string>();
+            void Log(string msg)
+            {
+                logs.Add(msg);
+                onProgress?.Invoke(msg);
+            }
+
             createdApFilePath = string.Empty;
 
             if (!TiaEnvironmentDetector.IsCurrentUserInOpennessGroup())
@@ -187,7 +194,7 @@ namespace TiaPlcGen.Openness
             Type softwareContainerType = FindOpennessType("Siemens.Engineering.HW.Features.SoftwareContainer", throwIfMissing: false);
             object withUiMode = Enum.Parse(tiaModeType, "WithUserInterface");
 
-            logs.Add($"正在启动 {BoundPortal.DisplayText} 主窗口 (首次冷启动约需 15~35 秒)...");
+            Log($"正在启动 {BoundPortal.DisplayText} 主窗口 (首次冷启动约需 15~35 秒)...");
             // 注意：此处故意不 Dispose tiaPortal 实例，以便新建打开的博途 UI 窗口继续留给用户操作
             dynamic tiaPortal = Activator.CreateInstance(tiaPortalType, new[] { withUiMode });
 
@@ -195,51 +202,83 @@ namespace TiaPlcGen.Openness
             string parentDir = Path.Combine(targetProjectsParentDir, cleanSolName + "_" + DateTime.Now.ToString("HHmmss"));
             Directory.CreateDirectory(parentDir);
 
-            logs.Add($"正在创建博途原生多 PLC 项目: {cleanSolName} (包含 {solution.Plcs.Count} 台控制器)...");
+            Log($"正在创建博途原生多 PLC 项目: {cleanSolName} (共 {solution.Plcs.Count} 台控制器)...");
             dynamic project = tiaPortal.Projects.Create(new DirectoryInfo(parentDir), cleanSolName);
 
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var createdPlcNames = new List<string>();
             int plcIdx = 1;
+
             foreach (var plc in solution.Plcs)
             {
-                string stationName = string.IsNullOrWhiteSpace(plc.ProjectName) ? $"PLC_{plcIdx:D2}" : plc.ProjectName.Trim();
-                string deviceItemName = $"S71200_Device_{plcIdx:D2}";
-                var orderCandidates = BuildCpuOrderNumberCandidates(plc.CpuOrderNumber);
-                dynamic createdDevice = null;
-                string usedOrder = string.Empty;
-
-                foreach (var order in orderCandidates)
+                string rawName = string.IsNullOrWhiteSpace(plc.ProjectName) ? $"PLC_{plcIdx:D2}" : plc.ProjectName.Trim();
+                string stationName = TiaFolderLayout.SafeFolder(rawName);
+                if (!usedNames.Add(stationName))
                 {
-                    try
+                    stationName = $"{stationName}_{plcIdx:D2}";
+                    usedNames.Add(stationName);
+                }
+                string deviceContainerName = $"Station_{plcIdx:D2}_{stationName}";
+
+                try
+                {
+                    var orderCandidates = BuildCpuOrderNumberCandidates(plc.CpuOrderNumber);
+                    dynamic createdDevice = null;
+                    string usedOrder = string.Empty;
+
+                    foreach (var order in orderCandidates)
                     {
-                        createdDevice = project.Devices.CreateWithItem($"OrderNumber:{order}", stationName, deviceItemName);
-                        usedOrder = order;
-                        break;
+                        try
+                        {
+                            createdDevice = project.Devices.CreateWithItem($"OrderNumber:{order}", stationName, deviceContainerName);
+                            usedOrder = order;
+                            break;
+                        }
+                        catch
+                        {
+                            // 当前博途版本硬件目录不支持该固件版本，自动回退下一候选固件
+                        }
                     }
-                    catch
+
+                    if (createdDevice == null)
                     {
-                        // 当前博途版本硬件目录不支持该固件版本（如 V17 不支持 V4.6），自动回退下一候选固件
+                        Log($"[失败] 未能在 {BoundPortal.Version} 硬件目录中创建控制器 [{stationName}] ({plc.CpuOrderNumber})");
+                        plcIdx++;
+                        continue;
+                    }
+
+                    createdPlcNames.Add(stationName);
+                    Log($"================ [{plcIdx}/{solution.Plcs.Count}] 已创建控制器: {stationName} ({usedOrder}) ================");
+
+                    // 尝试自动配置该 PLC 的 PROFINET IP 地址
+                    if (!string.IsNullOrWhiteSpace(plc.PlcIpAddress))
+                    {
+                        if (TrySetPlcIpAddress(createdDevice, plc.PlcIpAddress))
+                            Log($"[网口 IP 配置] {stationName} -> {plc.PlcIpAddress}");
+                    }
+
+                    // 仅在当前新建的 createdDevice 内部获取对应 PlcSoftware，确保多台 PLC 互不串扰
+                    dynamic plcSoftware = SearchDeviceItemsForPlc(createdDevice.DeviceItems, softwareContainerType);
+                    if (plcSoftware == null)
+                    {
+                        Log($"[警告] 已创建设备 [{stationName}] 但未能获取其 PlcSoftware 容器");
+                    }
+                    else if (plcBundleDirsById != null && plcBundleDirsById.TryGetValue(plc.Id, out string bundleDir) && Directory.Exists(bundleDir))
+                    {
+                        var perPlcLogs = new List<string>();
+                        ImportBundleIntoPlcSoftware(plcSoftware, bundleDir, perPlcLogs, out int errs, out int warns);
+                        foreach (var l in perPlcLogs) Log(l);
+                        Log($"[控制器 {stationName} 完成] 错误={errs} | 警告={warns}");
+                    }
+                    else
+                    {
+                        Log($"[跳过] 未找到控制器 [{stationName}] 对应的导出源码包 (Id={plc.Id})");
                     }
                 }
-
-                if (createdDevice == null)
+                catch (Exception ex)
                 {
-                    throw new InvalidOperationException($"未能在 {BoundPortal.Version} 硬件目录中自动创建 PLC [{stationName}]，请检查 CPU 订货号。");
-                }
-
-                logs.Add($"================ [{plcIdx}/{solution.Plcs.Count}] 已创建控制器: {stationName} ({usedOrder}) ================");
-
-                // 关键：仅在当前新建的 createdDevice 内部获取对应的 PlcSoftware，确保多台 PLC 互不串扰！
-                dynamic plcSoftware = SearchDeviceItemsForPlc(createdDevice.DeviceItems, softwareContainerType);
-                if (plcSoftware == null)
-                    throw new InvalidOperationException($"已创建设备 [{stationName}] 但未能获取其 PlcSoftware 容器。");
-
-                if (plcBundleDirsById != null && plcBundleDirsById.TryGetValue(plc.Id, out string bundleDir) && Directory.Exists(bundleDir))
-                {
-                    ImportBundleIntoPlcSoftware(plcSoftware, bundleDir, logs, out int _, out int _);
-                }
-                else
-                {
-                    logs.Add($"[跳过] 未找到控制器 [{stationName}] 对应的导出源码包。");
+                    // 单台 PLC 异常绝不中断后续 PLC 的创建！
+                    Log($"[异常] 控制器 [{stationName}] 处理时出错，继续处理其余 PLC: {ex.Message}");
                 }
 
                 plcIdx++;
@@ -251,9 +290,174 @@ namespace TiaPlcGen.Openness
             {
                 createdApFilePath = Directory.GetFiles(projectFolder, "*.ap*").FirstOrDefault() ?? projectFolder;
             }
-            logs.Add($"[多 PLC 博途工程已保存并打开] {createdApFilePath}");
+            Log($"[多 PLC 创建汇总] 共成功创建 {createdPlcNames.Count}/{solution.Plcs.Count} 台控制器 ({string.Join("、", createdPlcNames)})");
+            Log($"[多 PLC 博途工程已保存并打开] {createdApFilePath}");
 
             return logs;
+        }
+
+        private bool TrySetPlcIpAddress(dynamic device, string ipAddress)
+        {
+            try
+            {
+                Type netIfType = FindOpennessType("Siemens.Engineering.HW.Features.NetworkInterface", throwIfMissing: false);
+                if (netIfType == null) return false;
+                return TrySetIpOnDeviceItemsRecursive(device.DeviceItems, netIfType, ipAddress);
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private bool TrySetIpOnDeviceItemsRecursive(dynamic items, Type netIfType, string ipAddress)
+        {
+            foreach (dynamic item in items)
+            {
+                try
+                {
+                    MethodInfo getService = ((object)item).GetType().GetMethod("GetService")?.MakeGenericMethod(netIfType);
+                    dynamic netIf = getService?.Invoke(item, null);
+                    if (netIf != null && netIf.Nodes != null)
+                    {
+                        foreach (dynamic node in netIf.Nodes)
+                        {
+                            node.SetAttribute("Address", ipAddress);
+                            return true;
+                        }
+                    }
+                }
+                catch { }
+
+                try
+                {
+                    if (TrySetIpOnDeviceItemsRecursive(item.DeviceItems, netIfType, ipAddress))
+                        return true;
+                }
+                catch { }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// 将多 PLC 解决方案全部写入当前已打开的博途工程（同名 PLC 直接覆盖更新，缺失的 PLC 自动新建！）
+        /// </summary>
+        public List<string> InjectSolutionIntoRunningTiaPortal(
+            PlcSolutionConfig solution,
+            IDictionary<string, string> plcBundleDirsById,
+            Action<string> onProgress = null)
+        {
+            EnsureBound();
+            var logs = new List<string>();
+            void Log(string msg)
+            {
+                logs.Add(msg);
+                onProgress?.Invoke(msg);
+            }
+
+            Type tiaPortalType = FindOpennessType("Siemens.Engineering.TiaPortal");
+            Type softwareContainerType = FindOpennessType("Siemens.Engineering.HW.Features.SoftwareContainer", throwIfMissing: false);
+            MethodInfo getProcesses = tiaPortalType.GetMethod("GetProcesses", BindingFlags.Public | BindingFlags.Static, null, Type.EmptyTypes, null);
+            var processList = (getProcesses?.Invoke(null, null) as IEnumerable)?.Cast<object>().ToList();
+            if (processList == null || processList.Count == 0)
+            {
+                throw new InvalidOperationException(
+                    $"未检测到正在运行的 {BoundPortal.DisplayText} 窗口。\n请点击「生成博途项目 (.ap)」自动启动博途并新建完整多 PLC 项目。");
+            }
+
+            dynamic tiaProcess = processList[0];
+            Log($"正在附着到博途进程 PID={tiaProcess.Id} ...");
+
+            using (dynamic tiaPortal = tiaProcess.Attach())
+            {
+                var projects = ((IEnumerable)tiaPortal.Projects).Cast<dynamic>().ToList();
+                if (projects.Count == 0)
+                    throw new InvalidOperationException("当前打开的博途窗口中尚未加载项目。");
+
+                dynamic project = projects[0];
+                Log($"已连接活动项目: {project.Name}，准备同步写入全部 {solution.Plcs.Count} 台控制器...");
+
+                int plcIdx = 1;
+                foreach (var plc in solution.Plcs)
+                {
+                    string stationName = TiaFolderLayout.SafeFolder(string.IsNullOrWhiteSpace(plc.ProjectName) ? $"PLC_{plcIdx:D2}" : plc.ProjectName.Trim());
+                    try
+                    {
+                        dynamic plcSoftware = FindPlcSoftwareExactByName(project, stationName);
+                        if (plcSoftware == null && solution.Plcs.Count == 1)
+                        {
+                            plcSoftware = FindPlcSoftwareByNameOrFirst(project, stationName, out string _);
+                        }
+                        if (plcSoftware == null)
+                        {
+                            // 项目中尚无该 PLC，自动新建
+                            dynamic createdDevice = null;
+                            foreach (var order in BuildCpuOrderNumberCandidates(plc.CpuOrderNumber))
+                            {
+                                try
+                                {
+                                    createdDevice = project.Devices.CreateWithItem($"OrderNumber:{order}", stationName, $"Station_{plcIdx:D2}_{stationName}");
+                                    break;
+                                }
+                                catch { }
+                            }
+                            if (createdDevice != null)
+                            {
+                                Log($"[自动补建控制器] {stationName}");
+                                if (!string.IsNullOrWhiteSpace(plc.PlcIpAddress))
+                                    TrySetPlcIpAddress(createdDevice, plc.PlcIpAddress);
+                                plcSoftware = SearchDeviceItemsForPlc(createdDevice.DeviceItems, softwareContainerType);
+                            }
+                        }
+
+                        string bundleDir = null;
+                        bool hasBundle = plcBundleDirsById != null && plcBundleDirsById.TryGetValue(plc.Id, out bundleDir);
+                        if (plcSoftware != null && hasBundle && Directory.Exists(bundleDir))
+                        {
+                            Log($"================ [{plcIdx}/{solution.Plcs.Count}] 同步写入控制器: {stationName} ================");
+                            var perPlcLogs = new List<string>();
+                            ImportBundleIntoPlcSoftware(plcSoftware, bundleDir, perPlcLogs, out int errs, out int warns);
+                            foreach (var l in perPlcLogs) Log(l);
+                            Log($"[控制器 {stationName} 写入完成] 错误={errs} | 警告={warns}");
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"[异常] 写入控制器 [{stationName}] 失败: {ex.Message}");
+                    }
+                    plcIdx++;
+                }
+
+                project.Save();
+                Log("[项目已自动保存]");
+            }
+
+            return logs;
+        }
+
+        private dynamic FindPlcSoftwareExactByName(dynamic project, string exactName)
+        {
+            Type softwareContainerType = FindOpennessType("Siemens.Engineering.HW.Features.SoftwareContainer", throwIfMissing: false);
+            foreach (dynamic device in project.Devices)
+            {
+                string devName = Convert.ToString(device.Name) ?? "";
+                if (string.Equals(devName, exactName, StringComparison.OrdinalIgnoreCase) ||
+                    devName.IndexOf(exactName, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    var found = SearchDeviceItemsForPlc(device.DeviceItems, softwareContainerType);
+                    if (found != null) return found;
+                }
+                foreach (dynamic item in device.DeviceItems)
+                {
+                    string itemName = Convert.ToString(item.Name) ?? "";
+                    if (string.Equals(itemName, exactName, StringComparison.OrdinalIgnoreCase))
+                    {
+                        var found = SearchDeviceItemsForPlc(device.DeviceItems, softwareContainerType);
+                        if (found != null) return found;
+                    }
+                }
+            }
+            return null;
         }
 
         /// <summary>
@@ -290,7 +494,7 @@ namespace TiaPlcGen.Openness
             if (processList == null || processList.Count == 0)
             {
                 throw new InvalidOperationException(
-                    $"未检测到正在运行的 {BoundPortal.DisplayText} 窗口。\n您可以直接点击「启动博途并新建完整项目 (.ap)」让工具自动启动博途并建好多 PLC 分层项目！");
+                    $"未检测到正在运行的 {BoundPortal.DisplayText} 窗口。\n您可以直接点击「新建多 PLC 分层博途项目 (.ap)」让工具自动启动博途并建好多 PLC 分层项目！");
             }
 
             dynamic tiaProcess = processList[0];
@@ -300,7 +504,7 @@ namespace TiaPlcGen.Openness
             {
                 var projects = ((IEnumerable)tiaPortal.Projects).Cast<dynamic>().ToList();
                 if (projects.Count == 0)
-                    throw new InvalidOperationException("当前打开的博途窗口中尚未加载项目，请使用「启动博途并新建完整项目」。");
+                    throw new InvalidOperationException("当前打开的博途窗口中尚未加载项目，请使用「新建多 PLC 分层博途项目」。");
 
                 dynamic project = projects[0];
                 logs.Add($"已连接活动项目: {project.Name}");

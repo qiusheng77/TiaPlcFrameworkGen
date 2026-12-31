@@ -75,7 +75,7 @@ namespace TiaPlcGen.Core.Generators
         {
             string prefix = TiaFolderLayout.Prefix(sub);
             string blockName = $"FB_{prefix}_Devices";
-            string blockTitle = $"{sub.Name} ({sub.Description}) 设备驱动块 (LAD · 隔离块 {TiaFolderLayout.IoDbName(sub)})";
+            string blockTitle = $"{sub.Name} 设备驱动块 (LAD · {TiaFolderLayout.IoDbName(sub)}) | {AppBranding.SupportTag}";
             int objId = 0;
 
             var sb = new StringBuilder();
@@ -196,25 +196,28 @@ namespace TiaPlcGen.Core.Generators
             sb.AppendLine("      <SecondaryType>ProgramCycle</SecondaryType>");
             sb.AppendLine("    </AttributeList>");
             sb.AppendLine("    <ObjectList>");
-            AppendMultilingualText(sb, ref objId, "Comment", "主循环组织块 (LAD): 输入映射 → 系统模式 → 工位模块 → 通信 → 输出映射", "      ");
+            AppendMultilingualText(sb, ref objId, "Comment", $"主循环 OB1_Main (6步极简调度) | {AppBranding.SupportTag}", "      ");
 
-            // 1. 逐工位调用用户填写的输入映射块 FC_StXX_MapIn（不直接引用物理 IO）
+            // 1. 逐工位调用输入映射 FC_StXX_MapIn
             foreach (var sub in project.SubDevices)
             {
                 string mapIn = TiaFolderLayout.MapInFcName(sub);
-                AppendCompileUnitNetwork(sb, ref objId, $"输入映射: {sub.Name}", $"调用 {mapIn} (用户在此将实际输入映射到 {TiaFolderLayout.IoDbName(sub)})",
+                AppendCompileUnitNetwork(sb, ref objId, $"01_输入映射: {sub.Name}", $"用户在此将实际输入映射至 {TiaFolderLayout.IoDbName(sub)}",
                     BuildFcNoArgCallFlgNet(profile.FlgNetNs, mapIn));
             }
 
-            // 2. 调用全局系统手自动模式管理 FB_SysModeManager（标准单背景 DB_Inst_SysMode）
+            // 2. 集中控制前同步 + 系统手自动模式管理
+            AppendCompileUnitNetwork(sb, ref objId, "02_集中控制指令下发", "同步 DB_CentralCtrl 集中手自动/复位指令",
+                BuildFcNoArgCallFlgNet(profile.FlgNetNs, "FC_Central_PreSync"));
+
             var sysPins = new List<CallPinSpec>
             {
                 new CallPinSpec { Name = "iq_sys", Section = "InOut", TypeName = "\"typeSysCtrl\"", ArgExpr = "\"DB_Sys\".sys" }
             };
-            AppendCompileUnitNetwork(sb, ref objId, "系统模式与首次扫描管理", "调用 FB_SysModeManager (单背景 DB_Inst_SysMode)",
+            AppendCompileUnitNetwork(sb, ref objId, "02_系统手自动模式管理", "FB_SysModeManager (单背景 DB_Inst_SysMode)",
                 BuildFbCallFlgNet(profile.FlgNetNs, "FB_SysModeManager", "FB", false, new[] { "DB_Inst_SysMode" }, sysPins));
 
-            // 3. 逐工位调用工艺步序块 FB_StXX_Sequence 与设备驱动块 FB_StXX_Devices（各自独立单背景 DB）
+            // 3. 逐工位简洁调用工艺步序与设备驱动
             foreach (var sub in project.SubDevices)
             {
                 string prefix = TiaFolderLayout.Prefix(sub);
@@ -224,15 +227,15 @@ namespace TiaPlcGen.Core.Generators
                 {
                     var seqPins = new List<CallPinSpec>
                     {
-                        new CallPinSpec { Name = "i_autoMode", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_Sys\".sys.inAutoMode" },
-                        new CallPinSpec { Name = "i_start", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_Sys\".sys.cmdStart" },
-                        new CallPinSpec { Name = "i_stop", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_Sys\".sys.cmdStop" },
+                        new CallPinSpec { Name = "i_autoMode", Section = "Input", TypeName = "Bool", ArgExpr = $"\"DB_CentralCtrl\".Auto.{prefix}.effAuto" },
+                        new CallPinSpec { Name = "i_start", Section = "Input", TypeName = "Bool", ArgExpr = $"\"DB_CentralCtrl\".Auto.{prefix}.effStart" },
+                        new CallPinSpec { Name = "i_stop", Section = "Input", TypeName = "Bool", ArgExpr = $"\"DB_CentralCtrl\".Auto.{prefix}.effStop" },
                         new CallPinSpec { Name = "i_reset", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_Sys\".sys.cmdReset" },
                         new CallPinSpec { Name = "i_stationError", Section = "Input", TypeName = "Bool", ArgExpr = $"\"{devInstDb}\".o_stationError" },
                         new CallPinSpec { Name = "o_stepNumber", Section = "Output", TypeName = "Int", ArgExpr = null },
                         new CallPinSpec { Name = "o_running", Section = "Output", TypeName = "Bool", ArgExpr = null }
                     };
-                    AppendCompileUnitNetwork(sb, ref objId, $"工位工艺步序: {sub.Name}", $"调用 FB_{prefix}_Sequence (单背景 {seqInstDb})",
+                    AppendCompileUnitNetwork(sb, ref objId, $"03_工位步序: {sub.Name}", $"FB_{prefix}_Sequence ({seqInstDb})",
                         BuildFbCallFlgNet(profile.FlgNetNs, $"FB_{prefix}_Sequence", "FB", false, new[] { seqInstDb }, seqPins));
                 }
 
@@ -244,36 +247,33 @@ namespace TiaPlcGen.Core.Generators
                     new CallPinSpec { Name = "i_eStopOk", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_Sys\".sys.eStopOk" },
                     new CallPinSpec { Name = "o_stationError", Section = "Output", TypeName = "Bool", ArgExpr = "#tempStErr" }
                 };
-                AppendCompileUnitNetwork(sb, ref objId, $"工位设备驱动: {sub.Name}", $"调用 FB_{prefix}_Devices (单背景 {devInstDb})",
+                AppendCompileUnitNetwork(sb, ref objId, $"03_工位设备: {sub.Name}", $"FB_{prefix}_Devices ({devInstDb})",
                     BuildFbCallFlgNet(profile.FlgNetNs, $"FB_{prefix}_Devices", "FB", false, new[] { devInstDb }, devPins));
             }
 
-            // 4. 通信驱动调用（RS485 Modbus RTU + 网口 Modbus TCP，各自独立单背景 DB）
-            var rs485Pins = new List<CallPinSpec>
+            // 4. 通讯模块统一单入口调度
+            var commMgrPins = new List<CallPinSpec>
             {
                 new CallPinSpec { Name = "i_firstScan", Section = "Input", TypeName = "Bool", ArgExpr = "\"DB_Sys\".sys.firstScan" },
-                new CallPinSpec { Name = "o_portReady", Section = "Output", TypeName = "Bool", ArgExpr = null },
-                new CallPinSpec { Name = "o_activeIdx", Section = "Output", TypeName = "Int", ArgExpr = null }
+                new CallPinSpec { Name = "i_enable", Section = "Input", TypeName = "Bool", ArgExpr = "TRUE" },
+                new CallPinSpec { Name = "o_commError", Section = "Output", TypeName = "Bool", ArgExpr = null }
             };
-            AppendCompileUnitNetwork(sb, ref objId, "RS485 Modbus RTU 多从站轮询", "调用 FB_Comm_RS485 (单背景 DB_Inst_CommRs485)",
-                BuildFbCallFlgNet(profile.FlgNetNs, "FB_Comm_RS485", "FB", false, new[] { "DB_Inst_CommRs485" }, rs485Pins));
+            AppendCompileUnitNetwork(sb, ref objId, "04_通讯模块统一调度", "FB_Comm_Manager (单背景 DB_Inst_CommMgr)",
+                BuildFbCallFlgNet(profile.FlgNetNs, "FB_Comm_Manager", "FB", false, new[] { "DB_Inst_CommMgr" }, commMgrPins));
 
-            var ethPins = new List<CallPinSpec>
-            {
-                new CallPinSpec { Name = "i_enable", Section = "Input", TypeName = "Bool", ArgExpr = "TRUE" }
-            };
-            AppendCompileUnitNetwork(sb, ref objId, "网口 Modbus TCP 通信管理", "调用 FB_Comm_Ethernet (单背景 DB_Inst_CommEthernet)",
-                BuildFbCallFlgNet(profile.FlgNetNs, "FB_Comm_Ethernet", "FB", false, new[] { "DB_Inst_CommEthernet" }, ethPins));
+            // 5. 集中报警与状态汇总
+            AppendCompileUnitNetwork(sb, ref objId, "05_集中报警与状态汇总", "汇总全部工位报警与运行状态至 DB_CentralCtrl",
+                BuildFcNoArgCallFlgNet(profile.FlgNetNs, "FC_Central_PostSync"));
 
-            // 5. 逐工位调用用户填写的输出映射块 FC_StXX_MapOut
+            // 6. 逐工位调用输出映射 FC_StXX_MapOut
             foreach (var sub in project.SubDevices)
             {
                 string mapOut = TiaFolderLayout.MapOutFcName(sub);
-                AppendCompileUnitNetwork(sb, ref objId, $"输出映射: {sub.Name}", $"调用 {mapOut} (用户在此将 {TiaFolderLayout.IoDbName(sub)} 输出写往现场实际输出)",
+                AppendCompileUnitNetwork(sb, ref objId, $"06_输出映射: {sub.Name}", $"用户在此将 {TiaFolderLayout.IoDbName(sub)} 输出写往现场实际输出",
                     BuildFcNoArgCallFlgNet(profile.FlgNetNs, mapOut));
             }
 
-            AppendMultilingualText(sb, ref objId, "Title", "主程序循环调度 (OB1_Main)", "      ");
+            AppendMultilingualText(sb, ref objId, "Title", $"主程序极简 6 步循环调度 (OB1_Main) | {AppBranding.SupportTag}", "      ");
             sb.AppendLine("    </ObjectList>");
             sb.AppendLine("  </SW.Blocks.OB>");
             sb.AppendLine("</Document>");

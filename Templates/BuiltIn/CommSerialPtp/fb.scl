@@ -1,0 +1,60 @@
+// =============================================================================
+// 工业通讯模板: 串口自由口 PtP 协议 (Send_P2P / Receive_P2P)
+// 技术支持-联系QQ:1569491335-齐
+// =============================================================================
+FUNCTION_BLOCK "FB_Comm_SerialPtp"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_portHwId : PORT := 269;
+      i_sendReq : Bool := FALSE;
+      i_sendLen : UInt := 8;
+   END_VAR
+   VAR_OUTPUT 
+      o_recvNew : Bool;
+      o_recvLen : UInt;
+      o_error : Bool;
+      o_status : Word;
+   END_VAR
+   VAR 
+      instSendP2P {InstructionName := 'Send_P2P'; LibVersion := '4.0'} : Send_P2P;
+      instRecvP2P {InstructionName := 'Receive_P2P'; LibVersion := '4.0'} : Receive_P2P;
+      statSendDone : Bool;
+      statSendErr : Bool;
+      statSendStatus : Word;
+      statRecvNdr : Bool;
+      statRecvErr : Bool;
+      statRecvStatus : Word;
+      statRecvLen : UInt;
+   END_VAR
+BEGIN
+   #instSendP2P(
+      REQ    := #i_sendReq,
+      "PORT" := #i_portHwId,
+      BUFFER := "DB_CommData".ptpSendBuf,
+      LENGTH := #i_sendLen,
+      DONE   => #statSendDone,
+      ERROR  => #statSendErr,
+      STATUS => #statSendStatus
+   );
+
+   #instRecvP2P(
+      "PORT" := #i_portHwId,
+      BUFFER := "DB_CommData".ptpRecvBuf,
+      NDR    => #statRecvNdr,
+      ERROR  => #statRecvErr,
+      STATUS => #statRecvStatus,
+      LENGTH => #statRecvLen
+   );
+
+   #o_recvNew := #statRecvNdr;
+   #o_recvLen := #statRecvLen;
+   #o_error := #statSendErr OR #statRecvErr;
+   IF #statSendErr THEN
+      #o_status := #statSendStatus;
+   ELSIF #statRecvErr THEN
+      #o_status := #statRecvStatus;
+   ELSE
+      #o_status := 16#0000;
+   END_IF;
+END_FUNCTION_BLOCK

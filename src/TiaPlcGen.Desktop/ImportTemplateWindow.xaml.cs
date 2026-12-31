@@ -10,6 +10,7 @@ namespace TiaPlcGen.Desktop
     public partial class ImportTemplateWindow : Window
     {
         private readonly TemplateRepository _repository;
+        private readonly string _targetCategory;
         private ParsedExternalBlockInfo _parsedInfo;
 
         public List<string> MappingChoices { get; } = new List<string>
@@ -26,10 +27,13 @@ namespace TiaPlcGen.Desktop
 
         public bool TemplateSaved { get; private set; }
 
-        public ImportTemplateWindow(TemplateRepository repository)
+        public ImportTemplateWindow(TemplateRepository repository, string targetCategory = null)
         {
             InitializeComponent();
             _repository = repository;
+            _targetCategory = string.IsNullOrWhiteSpace(targetCategory) || targetCategory == "全部模板"
+                ? "自定义功能块"
+                : targetCategory.Trim();
             DataContext = this;
         }
 
@@ -70,8 +74,9 @@ namespace TiaPlcGen.Desktop
             {
                 Id = QuickIoAllocator.SanitizeIdentifier(TxtTplId.Text),
                 Name = string.IsNullOrWhiteSpace(TxtTplName.Text) ? TxtFbName.Text : TxtTplName.Text.Trim(),
-                Category = "用户外部导入模板",
-                Description = $"从外部文件 {System.IO.Path.GetFileName(_parsedInfo.SourceFilePath)} 导入生成",
+                Category = _targetCategory,
+                IsCommProtocol = string.Equals(_targetCategory, "工业通讯协议", StringComparison.OrdinalIgnoreCase),
+                Description = $"从外部文件 {System.IO.Path.GetFileName(_parsedInfo.SourceFilePath)} 导入生成 | {AppBranding.SupportTag}",
                 FbName = TxtFbName.Text.Trim(),
                 ErrorStatusField = ""
             };

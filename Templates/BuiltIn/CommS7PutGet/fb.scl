@@ -1,0 +1,92 @@
+// =============================================================================
+// 工业通讯模板: 西门子 S7 通讯 PUT / GET (跨 PLC 数据交互)
+// 技术支持-联系QQ:1569491335-齐
+// =============================================================================
+FUNCTION_BLOCK "FB_Comm_S7PutGet"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_enable : Bool := TRUE;
+      i_connId : Word := 16#0100;
+   END_VAR
+   VAR_OUTPUT 
+      o_commOk : Bool;
+      o_error : Bool;
+      o_lastStatus : Word;
+   END_VAR
+   VAR 
+      statStep : Int := 0;
+      statPutReq : Bool := FALSE;
+      statGetReq : Bool := FALSE;
+      statPutDone : Bool;
+      statPutErr : Bool;
+      statPutStatus : Word;
+      statGetNdr : Bool;
+      statGetErr : Bool;
+      statGetStatus : Word;
+      instPut {InstructionName := 'PUT'; LibVersion := '1.3'} : PUT;
+      instGet {InstructionName := 'GET'; LibVersion := '1.3'} : GET;
+      instCycleTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   #instCycleTimer(IN := #i_enable AND (#statStep = 0), PT := T#200MS);
+
+   IF NOT #i_enable THEN
+      #statStep := 0;
+      #statPutReq := FALSE;
+      #statGetReq := FALSE;
+   ELSE
+      CASE #statStep OF
+         0:
+            #statPutReq := FALSE;
+            #statGetReq := FALSE;
+            IF #instCycleTimer.Q THEN
+               #statPutReq := TRUE;
+               #statStep := 10;
+            END_IF;
+         10:
+            IF #statPutDone OR #statPutErr THEN
+               #statPutReq := FALSE;
+               #statGetReq := TRUE;
+               #statStep := 20;
+            END_IF;
+         20:
+            IF #statGetNdr OR #statGetErr THEN
+               #statGetReq := FALSE;
+               #statStep := 0;
+            END_IF;
+         ELSE
+            #statStep := 0;
+      END_CASE;
+   END_IF;
+
+   #instPut(
+      REQ    := #statPutReq,
+      ID     := #i_connId,
+      DONE   => #statPutDone,
+      ERROR  => #statPutErr,
+      STATUS => #statPutStatus,
+      ADDR_1 := P#DB200.DBX0.0 BYTE 16,
+      SD_1   := "DB_CommData".s7PutBuf
+   );
+
+   #instGet(
+      REQ    := #statGetReq,
+      ID     := #i_connId,
+      NDR    => #statGetNdr,
+      ERROR  => #statGetErr,
+      STATUS => #statGetStatus,
+      ADDR_1 := P#DB200.DBX16.0 BYTE 16,
+      RD_1   := "DB_CommData".s7GetBuf
+   );
+
+   #o_error := #statPutErr OR #statGetErr;
+   #o_commOk := #i_enable AND NOT #o_error;
+   IF #statPutErr THEN
+      #o_lastStatus := #statPutStatus;
+   ELSIF #statGetErr THEN
+      #o_lastStatus := #statGetStatus;
+   ELSE
+      #o_lastStatus := 16#0000;
+   END_IF;
+END_FUNCTION_BLOCK

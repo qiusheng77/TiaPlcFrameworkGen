@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -17,6 +18,7 @@ using TiaPlcGen.CommBridge;
 using TiaPlcGen.Core.Generators;
 using TiaPlcGen.Core.Models;
 using TiaPlcGen.Core.Services;
+using TiaPlcGen.Desktop.Services;
 using TiaPlcGen.Openness;
 
 namespace TiaPlcGen.Desktop
@@ -33,6 +35,14 @@ namespace TiaPlcGen.Desktop
         public string Id { get; set; } = string.Empty;
         public string DisplayTitle { get; set; } = "未绑定 (仅生成隔离映射信号)";
         public ActuatorTemplate Template { get; set; }
+    }
+
+    public class TemplateCategoryItemVm
+    {
+        public string Key { get; set; } = string.Empty;
+        public string DisplayLabel { get; set; } = string.Empty;
+        public int Count { get; set; }
+        public bool IsAllNode { get; set; }
     }
 
     public class UnifiedIoRowVm
@@ -88,6 +98,9 @@ namespace TiaPlcGen.Desktop
 
         private readonly S1200OnlineMonitorService _onlineService = new S1200OnlineMonitorService();
         private List<InstalledTiaPortalInfo> _installedPortals = new List<InstalledTiaPortalInfo>();
+        private UserSettings _userSettings = new UserSettings();
+        private string _selectedTemplateCategoryKey = "__ALL__";
+        private bool _isOpennessBusy;
 
         public MainWindow()
         {
@@ -99,13 +112,16 @@ namespace TiaPlcGen.Desktop
         {
             _suppressUiEvents = true;
 
+            _userSettings = UserSettingsService.Load();
+
             string templatesDir = LocateTemplatesDirectory();
             _templateRepo = new TemplateRepository(templatesDir);
             _templateRepo.Reload();
 
             CmbTiaVersion.ItemsSource = Enum.GetValues(typeof(TiaVersion)).Cast<TiaVersion>().ToList();
 
-            _solution = PlcSolutionConfig.CreateSampleSolution();
+            // 默认以极简起步模板启动（1 台 PLC -> 1 个工位 -> 1 台示例设备），保持界面清爽，其余由用户自由添加
+            _solution = PlcSolutionConfig.CreateMinimalStarterSolution();
             _currentPlc = _solution.Plcs.First();
             _currentSubDevice = _currentPlc.SubDevices.FirstOrDefault();
             _currentActuator = _currentSubDevice?.Actuators.FirstOrDefault();
@@ -118,11 +134,56 @@ namespace TiaPlcGen.Desktop
             RefreshTemplatesGrid();
             RefreshOnlineDebugTable();
             BindSelectedNodeToBottomPanel();
+            UpdateSavedPathIndicators();
             UpdateGlobalSummaryBadges();
 
             _suppressUiEvents = false;
             Loaded += (s, e) => RenderArchitectureTreeCanvas();
-            UpdateStatusBar("就绪 · 顶部可增删与切换多台 PLC，各工位拥有独立隔离块 DB_IO_StXX，不直接关联物理 IO");
+            UpdateStatusBar($"就绪 · 极简起步模板已载入（点击右上角「载入示例」可体验双 PLC 完整产线）");
+        }
+
+        private void UpdateSavedPathIndicators()
+        {
+            bool prev = _suppressUiEvents;
+            _suppressUiEvents = true;
+
+            if (TxtTiaOutputDir != null)
+                TxtTiaOutputDir.Text = _userSettings.LastTiaProjectDir ?? string.Empty;
+            if (TxtDowngradeSrcDir != null && string.IsNullOrWhiteSpace(TxtDowngradeSrcDir.Text) && !string.IsNullOrWhiteSpace(_userSettings.LastDowngradeSrcDir))
+                TxtDowngradeSrcDir.Text = _userSettings.LastDowngradeSrcDir;
+
+            if (LblSidebarSavedPath != null)
+            {
+                string preferred = !string.IsNullOrWhiteSpace(_userSettings.LastTiaProjectDir)
+                    ? _userSettings.LastTiaProjectDir
+                    : (!string.IsNullOrWhiteSpace(_userSettings.LastConfigFilePath)
+                        ? Path.GetDirectoryName(_userSettings.LastConfigFilePath)
+                        : string.Empty);
+
+                if (string.IsNullOrWhiteSpace(preferred))
+                {
+                    LblSidebarSavedPath.Text = "输出: 尚未设置目录";
+                    LblSidebarSavedPath.ToolTip = "点击右侧「改路径」可提前固定并记住输出目录";
+                }
+                else
+                {
+                    string leaf = Path.GetFileName(preferred.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                    LblSidebarSavedPath.Text = $"目录: {(string.IsNullOrEmpty(leaf) ? preferred : leaf)}";
+                    LblSidebarSavedPath.ToolTip =
+                        $"博途输出目录: {_userSettings.LastTiaProjectDir}\n" +
+                        $"配置文件路径: {_userSettings.LastConfigFilePath}\n" +
+                        $"源码导出目录: {_userSettings.LastExportBundleDir}";
+                }
+            }
+
+            _suppressUiEvents = prev;
+        }
+
+        private void BtnLoadFullDemo_Click(object sender, RoutedEventArgs e)
+        {
+            _solution = PlcSolutionConfig.CreateSampleSolution();
+            SwitchActivePlc(_solution.Plcs[0], ArchSelectedNodeKind.Actuator);
+            UpdateStatusBar("已载入双 PLC 完整产线演示方案（2 台 PLC、3 个隔离工位、7 台设备）");
         }
 
         public static string LocateTemplatesDirectory()
@@ -755,6 +816,8 @@ namespace TiaPlcGen.Desktop
         private void SyncPlcGlobalFieldsFromProject()
         {
             if (_solution == null || _currentPlc == null) return;
+            if (_currentPlc.CommSuite == null) _currentPlc.CommSuite = new PlcCommSuiteConfig();
+
             TxtSolutionName.Text = _solution.SolutionName;
             TxtProjectName.Text = _currentPlc.ProjectName;
             CmbTiaVersion.SelectedItem = _currentPlc.TargetTiaVersion;
@@ -782,6 +845,75 @@ namespace TiaPlcGen.Desktop
                 TxtHwId485.Text = port.HwIdentifier.ToString();
                 TxtBaud485.Text = port.BaudRate.ToString();
             }
+
+            // 同步 8 大工业通讯协议勾选与参数
+            var cs = _currentPlc.CommSuite;
+            if (ChkSuiteRtuMaster != null)
+            {
+                ChkSuiteRtuMaster.IsChecked = cs.EnableModbusRtuMaster;
+                ChkSuiteRtuSlave.IsChecked = cs.EnableModbusRtuSlave;
+                TxtSuiteRtuSlaveAddr.Text = cs.RtuSlaveAddress.ToString();
+                TxtSuiteRtuSlaveHw.Text = cs.RtuSlaveHwId.ToString();
+
+                ChkSuiteTcpClient.IsChecked = cs.EnableModbusTcpClient;
+                ChkSuiteTcpServer.IsChecked = cs.EnableModbusTcpServer;
+                TxtSuiteTcpSrvPort.Text = cs.TcpServerPort.ToString();
+                TxtSuiteTcpSrvConn.Text = cs.TcpServerConnId.ToString();
+
+                ChkSuiteS7PutGet.IsChecked = cs.EnableS7PutGet;
+                TxtSuiteS7ConnId.Text = cs.S7ConnectionId.ToString();
+                TxtSuiteS7PartnerDb.Text = cs.S7PartnerDbNumber.ToString();
+
+                ChkSuiteTcpSocket.IsChecked = cs.EnableTcpSocket;
+                TxtSuiteSocketIp.Text = cs.SocketRemoteIp;
+                TxtSuiteSocketPort.Text = cs.SocketRemotePort.ToString();
+
+                ChkSuiteSerialPtp.IsChecked = cs.EnableSerialPtp;
+                TxtSuitePtpHw.Text = cs.PtpPortHwId.ToString();
+
+                ChkSuiteProfinetIo.IsChecked = cs.EnableProfinetIo;
+                TxtSuitePnWd.Text = cs.ProfinetWatchdogMs.ToString();
+            }
+        }
+
+        private void PlcRootTab_Checked(object sender, RoutedEventArgs e)
+        {
+            if (PnlPlcBasicParams == null || PnlPlcCommSuite == null) return;
+            PnlPlcBasicParams.Visibility = TabPlcBasic.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            PnlPlcCommSuite.Visibility = TabPlcComm.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+        }
+
+        private void PlcCommSuite_Changed(object sender, RoutedEventArgs e)
+        {
+            if (_suppressUiEvents || _currentPlc == null) return;
+            if (_currentPlc.CommSuite == null) _currentPlc.CommSuite = new PlcCommSuiteConfig();
+            var cs = _currentPlc.CommSuite;
+            cs.EnableModbusRtuMaster = ChkSuiteRtuMaster.IsChecked == true;
+            cs.EnableModbusRtuSlave = ChkSuiteRtuSlave.IsChecked == true;
+            cs.EnableModbusTcpClient = ChkSuiteTcpClient.IsChecked == true;
+            cs.EnableModbusTcpServer = ChkSuiteTcpServer.IsChecked == true;
+            cs.EnableS7PutGet = ChkSuiteS7PutGet.IsChecked == true;
+            cs.EnableTcpSocket = ChkSuiteTcpSocket.IsChecked == true;
+            cs.EnableSerialPtp = ChkSuiteSerialPtp.IsChecked == true;
+            cs.EnableProfinetIo = ChkSuiteProfinetIo.IsChecked == true;
+            UpdatePlcArchitectureSummaryBox();
+        }
+
+        private void PlcCommSuiteParam_Changed(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents || _currentPlc == null) return;
+            if (_currentPlc.CommSuite == null) _currentPlc.CommSuite = new PlcCommSuiteConfig();
+            var cs = _currentPlc.CommSuite;
+            if (int.TryParse(TxtSuiteRtuSlaveAddr.Text, out int v1)) cs.RtuSlaveAddress = v1;
+            if (int.TryParse(TxtSuiteRtuSlaveHw.Text, out int v2)) cs.RtuSlaveHwId = v2;
+            if (int.TryParse(TxtSuiteTcpSrvPort.Text, out int v3)) cs.TcpServerPort = v3;
+            if (int.TryParse(TxtSuiteTcpSrvConn.Text, out int v4)) cs.TcpServerConnId = v4;
+            if (int.TryParse(TxtSuiteS7ConnId.Text, out int v5)) cs.S7ConnectionId = v5;
+            if (int.TryParse(TxtSuiteS7PartnerDb.Text, out int v6)) cs.S7PartnerDbNumber = v6;
+            cs.SocketRemoteIp = TxtSuiteSocketIp.Text.Trim();
+            if (int.TryParse(TxtSuiteSocketPort.Text, out int v7)) cs.SocketRemotePort = v7;
+            if (int.TryParse(TxtSuitePtpHw.Text, out int v8)) cs.PtpPortHwId = v8;
+            if (int.TryParse(TxtSuitePnWd.Text, out int v9)) cs.ProfinetWatchdogMs = v9;
         }
 
         private void UpdateGlobalSummaryBadges()
@@ -833,7 +965,7 @@ namespace TiaPlcGen.Desktop
                 new ProgramTypeOptionVm { Id = string.Empty, DisplayTitle = "未绑定 (仅生成隔离映射信号)", Template = null }
             };
 
-            foreach (var tpl in _templateRepo.GetAllTemplates())
+            foreach (var tpl in _templateRepo.GetActuatorTemplates())
             {
                 string prefix = tpl.IsBuiltIn ? $"[{tpl.Category}] " : "[外部扩展] ";
                 options.Add(new ProgramTypeOptionVm
@@ -845,7 +977,7 @@ namespace TiaPlcGen.Desktop
             }
 
             CmbProgramType.ItemsSource = options;
-            LblTemplateCount.Text = $"已加载模板: {_templateRepo.GetAllTemplates().Count} 套 (含 8 类专业电机方法)";
+            LblTemplateCount.Text = $"模板库 {_templateRepo.GetAllTemplates().Count} 套  |  {AppBranding.SupportTag}";
         }
 
         private void BindCurrentActuatorToUi()
@@ -870,8 +1002,10 @@ namespace TiaPlcGen.Desktop
             var matchedOpt = options?.FirstOrDefault(o => string.Equals(o.Id, _currentActuator.TemplateId ?? "", StringComparison.OrdinalIgnoreCase))
                              ?? options?.FirstOrDefault();
             CmbProgramType.SelectedItem = matchedOpt;
-
-            UpdateSupportedMethodsBar(matchedOpt?.Template);
+            if (matchedOpt?.Template != null && matchedOpt.Template.SupportedMethods != null && matchedOpt.Template.SupportedMethods.Count > 0)
+                CmbProgramType.ToolTip = "已封装控制方法：\n• " + string.Join("\n• ", matchedOpt.Template.SupportedMethods);
+            else
+                CmbProgramType.ToolTip = null;
 
             ChkEthernet.IsChecked = _currentActuator.UseEthernet;
             ChkRs485.IsChecked = _currentActuator.UseRs485;
@@ -893,25 +1027,6 @@ namespace TiaPlcGen.Desktop
             _suppressUiEvents = prev;
         }
 
-        private void UpdateSupportedMethodsBar(ActuatorTemplate tpl)
-        {
-            if (tpl != null && tpl.SupportedMethods != null && tpl.SupportedMethods.Count > 0)
-            {
-                BarSupportedMethods.Visibility = Visibility.Visible;
-                ItemsSupportedMethods.ItemsSource = tpl.SupportedMethods;
-            }
-            else if (tpl != null)
-            {
-                BarSupportedMethods.Visibility = Visibility.Visible;
-                ItemsSupportedMethods.ItemsSource = new[] { $"标准功能块 {tpl.FbName} 自动实例化调用" };
-            }
-            else
-            {
-                BarSupportedMethods.Visibility = Visibility.Collapsed;
-                ItemsSupportedMethods.ItemsSource = null;
-            }
-        }
-
         private void UpdateFilterPillCounts()
         {
             int di = _currentActuator?.DiPoints.Count ?? 0;
@@ -920,14 +1035,14 @@ namespace TiaPlcGen.Desktop
             int ao = _currentActuator?.AoPoints.Count ?? 0;
             int all = di + dq + ai + ao;
 
-            FilterAll.Content = $"全部信号 ({all})";
+            FilterAll.Content = $"全部 ({all})";
             FilterDi.Content = $"DI ({di})";
             FilterDo.Content = $"DO ({dq})";
             FilterAi.Content = $"AI ({ai})";
             FilterAo.Content = $"AO ({ao})";
 
             bool hasComm = _currentActuator != null && (_currentActuator.UseRs485 || _currentActuator.UseEthernet);
-            FilterComm.Content = hasComm ? "总线通信 ●" : "总线通信";
+            FilterComm.Content = hasComm ? "设备通讯 ●" : "设备通讯";
         }
 
         private void RefreshUnifiedIoView()
@@ -1292,7 +1407,48 @@ namespace TiaPlcGen.Desktop
             if (int.TryParse(TxtBaud485.Text, out int baud)) port.BaudRate = baud;
         }
 
-        // ==================== 打开 / 保存 / 导出 & 一键新建多 PLC 博途 .ap 工程 ====================
+        // ==================== 持久化路径管理 & 打开 / 保存 / 导出 & 异步新建多 PLC 博途 .ap 工程 ====================
+
+        private void BtnChangeDefaultDir_Click(object sender, RoutedEventArgs e)
+        {
+            string picked = UserSettingsService.PickFolder("选择并固定博途工程 / 源码包默认保存目录", _userSettings.LastTiaProjectDir);
+            if (string.IsNullOrWhiteSpace(picked)) return;
+
+            _userSettings.LastTiaProjectDir = picked;
+            if (string.IsNullOrWhiteSpace(_userSettings.LastExportBundleDir))
+                _userSettings.LastExportBundleDir = picked;
+            if (string.IsNullOrWhiteSpace(_userSettings.LastConfigDir))
+                _userSettings.LastConfigDir = picked;
+            UserSettingsService.Save(_userSettings);
+            UpdateSavedPathIndicators();
+            UpdateStatusBar($"已记住默认输出目录: {picked}");
+        }
+
+        private void TxtTiaOutputDir_TextChanged(object sender, TextChangedEventArgs e)
+        {
+            if (_suppressUiEvents) return;
+            _userSettings.LastTiaProjectDir = TxtTiaOutputDir.Text.Trim();
+            UserSettingsService.Save(_userSettings);
+            UpdateSavedPathIndicators();
+        }
+
+        private void BtnBrowseTiaOutputDir_Click(object sender, RoutedEventArgs e)
+        {
+            string picked = UserSettingsService.PickFolder("选择博途多 PLC 项目 (.ap) 持久化输出目录", _userSettings.LastTiaProjectDir);
+            if (string.IsNullOrWhiteSpace(picked)) return;
+            _userSettings.LastTiaProjectDir = picked;
+            UserSettingsService.Save(_userSettings);
+            UpdateSavedPathIndicators();
+        }
+
+        private void BtnOpenTiaOutputDir_Click(object sender, RoutedEventArgs e)
+        {
+            string dir = _userSettings.LastTiaProjectDir;
+            if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                Process.Start("explorer.exe", dir);
+            else
+                MessageBox.Show(this, "当前尚未设置有效的输出目录，请先点击「选择目录...」。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
 
         private void BtnOpenProject_Click(object sender, RoutedEventArgs e)
         {
@@ -1301,6 +1457,9 @@ namespace TiaPlcGen.Desktop
                 Title = "打开多 PLC / 单 PLC 架构工程配置文件",
                 Filter = "PLC 框架配置 (*.json)|*.json|所有文件 (*.*)|*.*"
             };
+            if (!string.IsNullOrWhiteSpace(_userSettings.LastConfigDir) && Directory.Exists(_userSettings.LastConfigDir))
+                dlg.InitialDirectory = _userSettings.LastConfigDir;
+
             if (dlg.ShowDialog(this) != true) return;
 
             try
@@ -1309,11 +1468,10 @@ namespace TiaPlcGen.Desktop
                 var jObj = JObject.Parse(json);
                 if (jObj["Plcs"] != null)
                 {
-                    _solution = jObj.ToObject<PlcSolutionConfig>() ?? PlcSolutionConfig.CreateSampleSolution();
+                    _solution = jObj.ToObject<PlcSolutionConfig>() ?? PlcSolutionConfig.CreateMinimalStarterSolution();
                 }
                 else
                 {
-                    // 向后兼容旧版单 PLC 配置文件
                     var single = jObj.ToObject<PlcProjectConfig>() ?? PlcProjectConfig.CreateSamplePlc1();
                     _solution = new PlcSolutionConfig
                     {
@@ -1325,7 +1483,15 @@ namespace TiaPlcGen.Desktop
                 }
 
                 if (_solution.Plcs.Count == 0)
-                    _solution.Plcs.Add(PlcProjectConfig.CreateSamplePlc1());
+                    _solution = PlcSolutionConfig.CreateMinimalStarterSolution();
+
+                foreach (var p in _solution.Plcs)
+                    if (p.CommSuite == null) p.CommSuite = new PlcCommSuiteConfig();
+
+                _userSettings.LastConfigFilePath = dlg.FileName;
+                _userSettings.LastConfigDir = Path.GetDirectoryName(dlg.FileName);
+                UserSettingsService.Save(_userSettings);
+                UpdateSavedPathIndicators();
 
                 SwitchActivePlc(_solution.Plcs[0]);
                 UpdateStatusBar($"已加载配置 ({_solution.Plcs.Count} 台 PLC): {dlg.FileName}");
@@ -1338,16 +1504,39 @@ namespace TiaPlcGen.Desktop
 
         private void BtnSaveProject_Click(object sender, RoutedEventArgs e)
         {
+            // 若已记忆上次配置文件路径且目录存在，直接一键保存不再反复弹窗！
+            if (!string.IsNullOrWhiteSpace(_userSettings.LastConfigFilePath))
+            {
+                string dir = Path.GetDirectoryName(_userSettings.LastConfigFilePath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    File.WriteAllText(_userSettings.LastConfigFilePath, JsonConvert.SerializeObject(_solution, Formatting.Indented), new UTF8Encoding(false));
+                    UpdateStatusBar($"已直接保存至记忆路径: {_userSettings.LastConfigFilePath}");
+                    return;
+                }
+            }
+            BtnSaveProjectAs_Click(sender, e);
+        }
+
+        private void BtnSaveProjectAs_Click(object sender, RoutedEventArgs e)
+        {
             var dlg = new Microsoft.Win32.SaveFileDialog
             {
-                Title = "保存多 PLC 架构工程配置",
+                Title = "另存多 PLC 架构工程配置（将自动记住保存路径）",
                 FileName = $"{TiaFolderLayout.SafeFolder(_solution.SolutionName)}.tiaframework.json",
                 Filter = "PLC 框架配置 (*.json)|*.json"
             };
+            if (!string.IsNullOrWhiteSpace(_userSettings.LastConfigDir) && Directory.Exists(_userSettings.LastConfigDir))
+                dlg.InitialDirectory = _userSettings.LastConfigDir;
+
             if (dlg.ShowDialog(this) != true) return;
 
             File.WriteAllText(dlg.FileName, JsonConvert.SerializeObject(_solution, Formatting.Indented), new UTF8Encoding(false));
-            UpdateStatusBar($"多 PLC 工程配置已保存: {dlg.FileName}");
+            _userSettings.LastConfigFilePath = dlg.FileName;
+            _userSettings.LastConfigDir = Path.GetDirectoryName(dlg.FileName);
+            UserSettingsService.Save(_userSettings);
+            UpdateSavedPathIndicators();
+            UpdateStatusBar($"配置已保存并记住路径: {dlg.FileName}");
         }
 
         private void BtnQuickCreateAndOpenTia_Click(object sender, RoutedEventArgs e)
@@ -1377,23 +1566,25 @@ namespace TiaPlcGen.Desktop
             foreach (var plc in _solution.Plcs)
                 QuickIoAllocator.NormalizeModuleSignalNames(plc, overwriteAllNames: false);
 
-            using (var folderDlg = new System.Windows.Forms.FolderBrowserDialog())
+            string targetParent = _userSettings.LastExportBundleDir;
+            if (string.IsNullOrWhiteSpace(targetParent) || !Directory.Exists(targetParent))
             {
-                folderDlg.Description = "选择导出多 PLC 分层博途框架源码包的保存目录";
-                if (folderDlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+                targetParent = UserSettingsService.PickFolder("选择导出多 PLC 分层源码包的保存目录（选择后永久记忆）", _userSettings.LastTiaProjectDir);
+                if (string.IsNullOrWhiteSpace(targetParent)) return;
+                _userSettings.LastExportBundleDir = targetParent;
+                UserSettingsService.Save(_userSettings);
+                UpdateSavedPathIndicators();
+            }
 
-                string outDir = Path.Combine(folderDlg.SelectedPath, $"{TiaFolderLayout.SafeFolder(_solution.SolutionName)}_{_solution.TargetTiaVersion}");
-                var res = ExportPackageService.ExportSolutionBundle(_solution, _templateRepo.GetTemplateDictionary(), outDir);
-                UpdateStatusBar($"已导出 {_solution.Plcs.Count} 台 PLC 共 {res.TotalGeneratedFiles} 个分层文件至 {outDir}");
+            string outDir = Path.Combine(targetParent, $"{TiaFolderLayout.SafeFolder(_solution.SolutionName)}_{_solution.TargetTiaVersion}");
+            var res = ExportPackageService.ExportSolutionBundle(_solution, _templateRepo.GetTemplateDictionary(), outDir);
+            UpdateStatusBar($"已导出 {_solution.Plcs.Count} 台 PLC 共 {res.TotalGeneratedFiles} 个分层文件至 {outDir}");
 
-                if (MessageBox.Show(this,
-                    $"多 PLC 分层框架包已生成（含 {_solution.Plcs.Count} 台 PLC 子目录、tia_manifest.json 分层清单与模块隔离映射清单 CSV）！\n\n输出路径:\n{outDir}\n\n" +
-                    "• 全部程序块均未直接关联物理 %I/%Q，请后续在 02_IO映射_用户填写/FC_StXX_MapIn 与 MapOut 中填入现场实际 IO。\n" +
-                    "• 若希望直接创建可双击打开的博途原生多 PLC 项目 (.ap)，请点击左侧「生成博途项目 (.ap)」。\n\n是否立即打开输出文件夹？",
-                    "导出成功", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
-                {
-                    Process.Start("explorer.exe", outDir);
-                }
+            if (MessageBox.Show(this,
+                $"多 PLC 分层框架包已导出至记忆目录（含 {_solution.Plcs.Count} 台 PLC、集中总控 DB100、tia_manifest.json 与隔离映射清单 CSV）！\n\n输出路径:\n{outDir}\n\n（如需更换导出目录，可点击左侧卡片右上角「改路径」）\n\n是否立即打开输出文件夹？",
+                "导出成功", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+            {
+                Process.Start("explorer.exe", outDir);
             }
         }
 
@@ -1443,45 +1634,201 @@ namespace TiaPlcGen.Desktop
             }
         }
 
-        // ==================== 视图 3：电机与功能块模板库 ====================
+        // ==================== 视图 3：三栏分层模板库管理（电机 / 气缸 / 工业通讯 / 传感器 + 自定义分层） ====================
 
         private void RefreshTemplatesGrid()
         {
-            var list = _templateRepo.GetAllTemplates();
-            GridTemplates.ItemsSource = list;
-            if (list.Count > 0)
-                GridTemplates.SelectedIndex = 0;
+            if (LstTemplateCategories == null || _templateRepo == null) return;
+
+            var all = _templateRepo.GetAllTemplates();
+            var cats = _templateRepo.GetAllCategories();
+
+            var catItems = new List<TemplateCategoryItemVm>
+            {
+                new TemplateCategoryItemVm { Key = "__ALL__", DisplayLabel = "全部模板", Count = all.Count, IsAllNode = true }
+            };
+            foreach (var c in cats)
+            {
+                int cnt = all.Count(t => string.Equals(t.Category, c, StringComparison.OrdinalIgnoreCase));
+                catItems.Add(new TemplateCategoryItemVm { Key = c, DisplayLabel = c, Count = cnt, IsAllNode = false });
+            }
+
+            bool prev = _suppressUiEvents;
+            _suppressUiEvents = true;
+
+            LstTemplateCategories.ItemsSource = catItems;
+            var matchCat = catItems.FirstOrDefault(x => string.Equals(x.Key, _selectedTemplateCategoryKey, StringComparison.OrdinalIgnoreCase))
+                           ?? catItems.First();
+            _selectedTemplateCategoryKey = matchCat.Key;
+            LstTemplateCategories.SelectedItem = matchCat;
+
+            if (CmbMoveTargetCategory != null)
+            {
+                CmbMoveTargetCategory.ItemsSource = cats;
+                if (cats.Count > 0 && CmbMoveTargetCategory.SelectedIndex < 0)
+                    CmbMoveTargetCategory.SelectedIndex = 0;
+            }
+
+            _suppressUiEvents = prev;
+            BindTemplatesForSelectedCategory();
         }
 
-        private void GridTemplates_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        private void BindTemplatesForSelectedCategory()
         {
-            if (GridTemplates.SelectedItem is ActuatorTemplate tpl)
+            var all = _templateRepo.GetAllTemplates();
+            List<ActuatorTemplate> filtered;
+            if (_selectedTemplateCategoryKey == "__ALL__")
             {
+                filtered = all.ToList();
+                if (LblCurrentCategoryTitle != null) LblCurrentCategoryTitle.Text = $"全部模板 ({filtered.Count})";
+            }
+            else
+            {
+                filtered = all.Where(t => string.Equals(t.Category, _selectedTemplateCategoryKey, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (LblCurrentCategoryTitle != null) LblCurrentCategoryTitle.Text = $"{_selectedTemplateCategoryKey} ({filtered.Count})";
+            }
+
+            LstTemplatesInCategory.ItemsSource = filtered;
+            if (filtered.Count > 0)
+                LstTemplatesInCategory.SelectedIndex = 0;
+            else
+            {
+                if (LblSelectedTemplateHeader != null) LblSelectedTemplateHeader.Text = "当前分层暂无模板";
+                if (LblSelectedTemplateMethods != null) LblSelectedTemplateMethods.Text = "可点击右上角「+ 导入博途块」将外部块导入本分层，或从其他分层移入。";
+                if (TxtTemplateDetail != null) TxtTemplateDetail.Text = string.Empty;
+            }
+        }
+
+        private void LstTemplateCategories_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (_suppressUiEvents) return;
+            if (LstTemplateCategories.SelectedItem is TemplateCategoryItemVm cat)
+            {
+                _selectedTemplateCategoryKey = cat.Key;
+                BindTemplatesForSelectedCategory();
+            }
+        }
+
+        private void LstTemplatesInCategory_SelectionChanged(object sender, SelectionChangedEventArgs e)
+        {
+            if (LstTemplatesInCategory.SelectedItem is ActuatorTemplate tpl)
+            {
+                if (LblSelectedTemplateHeader != null)
+                    LblSelectedTemplateHeader.Text = (!string.IsNullOrWhiteSpace(tpl.FbName) && tpl.Name.IndexOf(tpl.FbName, StringComparison.OrdinalIgnoreCase) >= 0)
+                        ? tpl.Name
+                        : $"{tpl.Name}   [{tpl.FbName}]";
+                if (LblSelectedTemplateMethods != null)
+                    LblSelectedTemplateMethods.Text = tpl.SupportedMethods != null && tpl.SupportedMethods.Count > 0
+                        ? "已封装方法：" + string.Join("  ·  ", tpl.SupportedMethods)
+                        : (tpl.Description ?? string.Empty);
+
+                if (CmbMoveTargetCategory != null)
+                    CmbMoveTargetCategory.SelectedItem = tpl.Category;
+
                 var sb = new StringBuilder();
+                sb.AppendLine($"// 所属分层: {tpl.Category} | 类型: {(tpl.IsBuiltIn ? "内置标准模板" : "用户自定义模板")}");
                 sb.AppendLine($"// 模板目录: {tpl.DirectoryPath}");
-                if (tpl.SupportedMethods != null && tpl.SupportedMethods.Count > 0)
-                    sb.AppendLine($"// 已封装控制方法: {string.Join(" | ", tpl.SupportedMethods)}");
-                sb.AppendLine("// ==================== manifest.json ====================");
-                sb.AppendLine(JsonConvert.SerializeObject(tpl, Formatting.Indented));
-                if (!string.IsNullOrWhiteSpace(tpl.UdtSclContent))
-                {
-                    sb.AppendLine();
-                    sb.AppendLine("// ==================== udt.scl ====================");
-                    sb.AppendLine(tpl.UdtSclContent);
-                }
+                sb.AppendLine($"// {AppBranding.SupportTag}");
                 if (!string.IsNullOrWhiteSpace(tpl.FbSclContent))
                 {
                     sb.AppendLine();
-                    sb.AppendLine("// ==================== fb.scl ====================");
+                    sb.AppendLine("// ==================== 标准功能块源码 (fb.scl) ====================");
                     sb.AppendLine(tpl.FbSclContent);
                 }
+                if (!string.IsNullOrWhiteSpace(tpl.UdtSclContent))
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("// ==================== 配套数据类型 (udt.scl) ====================");
+                    sb.AppendLine(tpl.UdtSclContent);
+                }
+                sb.AppendLine();
+                sb.AppendLine("// ==================== 接口清单 (manifest.json) ====================");
+                sb.AppendLine(JsonConvert.SerializeObject(tpl, Formatting.Indented));
                 TxtTemplateDetail.Text = sb.ToString();
+            }
+        }
+
+        private void BtnAddCategory_Click(object sender, RoutedEventArgs e)
+        {
+            string name = SimpleInputDialog.Show(this, "新增功能块分层", "请输入新分层名称（如：视觉通讯、机器人、温控模块）：", "");
+            if (string.IsNullOrWhiteSpace(name)) return;
+            if (_templateRepo.AddCategory(name))
+            {
+                _selectedTemplateCategoryKey = name;
+                RefreshTemplatesGrid();
+                UpdateStatusBar($"已新增模板分层 [{name}]");
+            }
+            else
+            {
+                MessageBox.Show(this, $"分层 [{name}] 已存在或名称无效。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
+        private void BtnRenameCategory_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedTemplateCategoryKey == "__ALL__")
+            {
+                MessageBox.Show(this, "请先在左侧选中一个具体分层再重命名。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            string newName = SimpleInputDialog.Show(this, "重命名分层", $"将分层「{_selectedTemplateCategoryKey}」重命名为：", _selectedTemplateCategoryKey);
+            if (string.IsNullOrWhiteSpace(newName) || newName == _selectedTemplateCategoryKey) return;
+
+            if (_templateRepo.RenameCategory(_selectedTemplateCategoryKey, newName))
+            {
+                _selectedTemplateCategoryKey = newName;
+                RefreshProgramTypeDropdown();
+                RefreshTemplatesGrid();
+                UpdateStatusBar($"已重命名分层为 [{newName}]");
+            }
+            else
+            {
+                MessageBox.Show(this, $"重命名失败：分层名 [{newName}] 可能已存在。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        private void BtnDeleteCategory_Click(object sender, RoutedEventArgs e)
+        {
+            if (_selectedTemplateCategoryKey == "__ALL__")
+            {
+                MessageBox.Show(this, "请选择一个自定义分层进行删除。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+            if (MessageBox.Show(this, $"确定删除分层 [{_selectedTemplateCategoryKey}] 吗？\n（该分层下的模板将自动保留并回迁至默认分层，不会删除源码）",
+                "删除分层", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                return;
+
+            if (_templateRepo.DeleteCategory(_selectedTemplateCategoryKey, out string err))
+            {
+                _selectedTemplateCategoryKey = "__ALL__";
+                RefreshProgramTypeDropdown();
+                RefreshTemplatesGrid();
+                UpdateStatusBar("已删除自定义分层");
+            }
+            else
+            {
+                MessageBox.Show(this, err, "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+        }
+
+        private void BtnMoveTemplateCategory_Click(object sender, RoutedEventArgs e)
+        {
+            if (!(LstTemplatesInCategory.SelectedItem is ActuatorTemplate tpl)) return;
+            string targetCat = CmbMoveTargetCategory.SelectedItem as string;
+            if (string.IsNullOrWhiteSpace(targetCat)) return;
+
+            if (_templateRepo.MoveTemplateToCategory(tpl.Id, targetCat))
+            {
+                RefreshProgramTypeDropdown();
+                RefreshTemplatesGrid();
+                UpdateStatusBar($"已将 [{tpl.Name}] 移入分层 [{targetCat}]");
             }
         }
 
         private void BtnImportExternalBlock_Click(object sender, RoutedEventArgs e)
         {
-            var win = new ImportTemplateWindow(_templateRepo) { Owner = this };
+            string targetCat = _selectedTemplateCategoryKey == "__ALL__" ? null : _selectedTemplateCategoryKey;
+            var win = new ImportTemplateWindow(_templateRepo, targetCat) { Owner = this };
             win.ShowDialog();
             if (win.TemplateSaved)
             {
@@ -1508,10 +1855,10 @@ namespace TiaPlcGen.Desktop
 
         private void BtnDeleteCustomTemplate_Click(object sender, RoutedEventArgs e)
         {
-            if (!(GridTemplates.SelectedItem is ActuatorTemplate tpl)) return;
+            if (!(LstTemplatesInCategory.SelectedItem is ActuatorTemplate tpl)) return;
             if (tpl.IsBuiltIn)
             {
-                MessageBox.Show(this, "内置标准模板建议保留；如需修改可将其文件夹复制到 Templates/Custom 下自由定制。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+                MessageBox.Show(this, "内置标准模板建议保留；如需定制可将其复制到 Templates/Custom 目录后修改。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
             if (MessageBox.Show(this, $"确定删除自定义模板 [{tpl.Name}] 吗？", "确认删除", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
@@ -1573,76 +1920,137 @@ namespace TiaPlcGen.Desktop
             }
         }
 
-        private void BtnCreateNewTiaApProject_Click(object sender, RoutedEventArgs e)
+        private async void BtnCreateNewTiaApProject_Click(object sender, RoutedEventArgs e)
         {
+            if (_isOpennessBusy)
+            {
+                MessageBox.Show(this, "当前正在执行博途项目创建任务，请等待日志显示完成后再操作。", "任务进行中", MessageBoxButton.OK, MessageBoxImage.Information);
+                return;
+            }
+
             if (!(CmbInstalledPortals.SelectedItem is InstalledTiaPortalInfo portal))
             {
                 MessageBox.Show(this, "请先选择本机已安装的博途版本。", "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return;
             }
 
-            using (var folderDlg = new System.Windows.Forms.FolderBrowserDialog())
+            string targetDir = _userSettings.LastTiaProjectDir;
+            if (string.IsNullOrWhiteSpace(targetDir) || !Directory.Exists(targetDir))
             {
-                folderDlg.Description = $"选择新建博途 {portal.Version} 原生多 PLC 项目 (.ap) 的存放目录";
-                if (folderDlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
-
-                try
-                {
-                    _solution.TargetTiaVersion = portal.Version;
-                    foreach (var plc in _solution.Plcs)
-                    {
-                        QuickIoAllocator.NormalizeModuleSignalNames(plc, overwriteAllNames: false);
-                        plc.TargetTiaVersion = portal.Version;
-                    }
-                    CmbTiaVersion.SelectedItem = portal.Version;
-                    UpdateGlobalSummaryBadges();
-
-                    string tempBundle = Path.Combine(Path.GetTempPath(), "TiaStudio_Build_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
-                    var solExport = ExportPackageService.ExportSolutionBundle(_solution, _templateRepo.GetTemplateDictionary(), tempBundle);
-                    AppendOpennessLog($"已准备 {_solution.Plcs.Count} 台 PLC 的 {portal.Version} 分层源码与清单: {tempBundle}");
-
-                    var svc = new TiaOpennessDynamicService();
-                    svc.BindPortalVersion(portal);
-                    var logs = svc.CreateAndOpenNewTiaSolutionProject(_solution, solExport.PlcBundleDirsById, folderDlg.SelectedPath, out string apPath);
-                    foreach (var l in logs) AppendOpennessLog(l);
-
-                    MessageBox.Show(this,
-                        $"博途原生多 PLC 分层工程（共 {_solution.Plcs.Count} 台控制器）已创建、分层导入、编译并在博途中打开！\n\n项目文件路径:\n{apPath}",
-                        "博途工程创建成功", MessageBoxButton.OK, MessageBoxImage.Information);
-                }
-                catch (Exception ex)
-                {
-                    AppendOpennessLog("创建博途工程失败: " + ex.Message);
-                    MessageBox.Show(this, ex.Message, "博途 Openness 提示", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
+                targetDir = UserSettingsService.PickFolder($"选择新建博途 {portal.Version} 多 PLC 项目 (.ap) 的存放目录（将自动记住）", targetDir);
+                if (string.IsNullOrWhiteSpace(targetDir)) return;
+                _userSettings.LastTiaProjectDir = targetDir;
+                UserSettingsService.Save(_userSettings);
+                UpdateSavedPathIndicators();
             }
-        }
 
-        private void BtnInjectToTia_Click(object sender, RoutedEventArgs e)
-        {
-            if (!(CmbInstalledPortals.SelectedItem is InstalledTiaPortalInfo portal)) return;
+            _solution.TargetTiaVersion = portal.Version;
+            foreach (var plc in _solution.Plcs)
+            {
+                QuickIoAllocator.NormalizeModuleSignalNames(plc, overwriteAllNames: false);
+                plc.TargetTiaVersion = portal.Version;
+            }
+            CmbTiaVersion.SelectedItem = portal.Version;
+            UpdateGlobalSummaryBadges();
+
+            // 生成快照并准备多 PLC 导出包
+            var solutionSnapshot = JsonConvert.DeserializeObject<PlcSolutionConfig>(JsonConvert.SerializeObject(_solution));
+            var templatesDict = new Dictionary<string, ActuatorTemplate>(_templateRepo.GetTemplateDictionary(), StringComparer.OrdinalIgnoreCase);
+
+            _isOpennessBusy = true;
+            if (BtnCreateTiaAp != null) BtnCreateTiaAp.IsEnabled = false;
+            if (BtnSidebarCreateTia != null) BtnSidebarCreateTia.IsEnabled = false;
+            if (BtnInjectTia != null) BtnInjectTia.IsEnabled = false;
+            TxtOpennessLog?.Clear();
+            AppendOpennessLog($"开始在 [{targetDir}] 创建多 PLC 博途 {portal.Version} 工程（共 {solutionSnapshot.Plcs.Count} 台 PLC：{string.Join("、", solutionSnapshot.Plcs.Select(p => p.ProjectName))}）...");
 
             try
             {
-                QuickIoAllocator.NormalizeModuleSignalNames(_currentPlc, overwriteAllNames: false);
-                _currentPlc.TargetTiaVersion = portal.Version;
-                CmbTiaVersion.SelectedItem = portal.Version;
-                UpdateGlobalSummaryBadges();
+                string apPath = string.Empty;
+                await Task.Run(() =>
+                {
+                    string tempBundle = Path.Combine(Path.GetTempPath(), "TiaStudio_Build_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+                    var solExport = ExportPackageService.ExportSolutionBundle(solutionSnapshot, templatesDict, tempBundle);
+                    Dispatcher.Invoke(() => AppendOpennessLog($"已生成全部 {solutionSnapshot.Plcs.Count} 台 PLC 分层源码与清单 ({solExport.TotalGeneratedFiles} 文件)"));
 
-                string tempBundle = Path.Combine(Path.GetTempPath(), "TiaStudio_Inject_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
-                ExportPackageService.ExportProjectBundle(_currentPlc, _templateRepo.GetTemplateDictionary(), tempBundle);
+                    var svc = new TiaOpennessDynamicService();
+                    svc.BindPortalVersion(portal);
+                    svc.CreateAndOpenNewTiaSolutionProject(
+                        solutionSnapshot,
+                        solExport.PlcBundleDirsById,
+                        targetDir,
+                        out apPath,
+                        line => Dispatcher.Invoke(() => AppendOpennessLog(line)));
+                });
 
-                var svc = new TiaOpennessDynamicService();
-                svc.BindPortalVersion(portal);
-                var logs = svc.InjectBundleIntoRunningTiaPortal(tempBundle, _currentPlc.ProjectName);
-                foreach (var l in logs) AppendOpennessLog(l);
+                MessageBox.Show(this,
+                    $"博途原生多 PLC 分层工程（共 {solutionSnapshot.Plcs.Count} 台控制器）已创建、分层导入、编译并在博途中打开！\n\n项目路径:\n{apPath}",
+                    "博途工程创建成功", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            catch (Exception ex)
+            {
+                AppendOpennessLog("创建博途工程失败: " + ex.Message);
+                MessageBox.Show(this, ex.Message, "博途 Openness 提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _isOpennessBusy = false;
+                if (BtnCreateTiaAp != null) BtnCreateTiaAp.IsEnabled = true;
+                if (BtnSidebarCreateTia != null) BtnSidebarCreateTia.IsEnabled = true;
+                if (BtnInjectTia != null) BtnInjectTia.IsEnabled = true;
+            }
+        }
 
-                MessageBox.Show(this, $"已将 [{_currentPlc.ProjectName}] 按分层文件夹写入当前打开的博途工程并完成编译保存！", "写入成功", MessageBoxButton.OK, MessageBoxImage.Information);
+        private async void BtnInjectToTia_Click(object sender, RoutedEventArgs e)
+        {
+            if (_isOpennessBusy) return;
+            if (!(CmbInstalledPortals.SelectedItem is InstalledTiaPortalInfo portal)) return;
+
+            foreach (var plc in _solution.Plcs)
+            {
+                QuickIoAllocator.NormalizeModuleSignalNames(plc, overwriteAllNames: false);
+                plc.TargetTiaVersion = portal.Version;
+            }
+            _solution.TargetTiaVersion = portal.Version;
+            CmbTiaVersion.SelectedItem = portal.Version;
+            UpdateGlobalSummaryBadges();
+
+            var solutionSnapshot = JsonConvert.DeserializeObject<PlcSolutionConfig>(JsonConvert.SerializeObject(_solution));
+            var templatesDict = new Dictionary<string, ActuatorTemplate>(_templateRepo.GetTemplateDictionary(), StringComparer.OrdinalIgnoreCase);
+
+            _isOpennessBusy = true;
+            if (BtnCreateTiaAp != null) BtnCreateTiaAp.IsEnabled = false;
+            if (BtnSidebarCreateTia != null) BtnSidebarCreateTia.IsEnabled = false;
+            if (BtnInjectTia != null) BtnInjectTia.IsEnabled = false;
+
+            try
+            {
+                await Task.Run(() =>
+                {
+                    string tempBundle = Path.Combine(Path.GetTempPath(), "TiaStudio_Inject_" + DateTime.Now.ToString("yyyyMMdd_HHmmss"));
+                    var solExport = ExportPackageService.ExportSolutionBundle(solutionSnapshot, templatesDict, tempBundle);
+
+                    var svc = new TiaOpennessDynamicService();
+                    svc.BindPortalVersion(portal);
+                    svc.InjectSolutionIntoRunningTiaPortal(
+                        solutionSnapshot,
+                        solExport.PlcBundleDirsById,
+                        line => Dispatcher.Invoke(() => AppendOpennessLog(line)));
+                });
+
+                MessageBox.Show(this, $"已将全部 {solutionSnapshot.Plcs.Count} 台 PLC 分层同步写入当前已打开的博途工程并编译保存！", "同步写入成功", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             catch (Exception ex)
             {
                 AppendOpennessLog("写入失败: " + ex.Message);
                 MessageBox.Show(this, ex.Message, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+            finally
+            {
+                _isOpennessBusy = false;
+                if (BtnCreateTiaAp != null) BtnCreateTiaAp.IsEnabled = true;
+                if (BtnSidebarCreateTia != null) BtnSidebarCreateTia.IsEnabled = true;
+                if (BtnInjectTia != null) BtnInjectTia.IsEnabled = true;
             }
         }
 
@@ -1650,34 +2058,34 @@ namespace TiaPlcGen.Desktop
         {
             if (!(CmbInstalledPortals.SelectedItem is InstalledTiaPortalInfo portal)) return;
 
-            using (var folderDlg = new System.Windows.Forms.FolderBrowserDialog())
-            {
-                folderDlg.Description = "选择从运行中的博途批量导出程序块 XML 的保存目录";
-                if (folderDlg.ShowDialog() != System.Windows.Forms.DialogResult.OK) return;
+            string picked = UserSettingsService.PickFolder("选择从运行中的博途批量导出程序块 XML 的保存目录", _userSettings.LastDowngradeSrcDir);
+            if (string.IsNullOrWhiteSpace(picked)) return;
 
-                try
-                {
-                    var svc = new TiaOpennessDynamicService();
-                    svc.BindPortalVersion(portal);
-                    var logs = svc.ExportAllBlocksFromRunningTia(folderDlg.SelectedPath, _currentPlc?.ProjectName);
-                    foreach (var l in logs) AppendOpennessLog(l);
-                    TxtDowngradeSrcDir.Text = folderDlg.SelectedPath;
-                }
-                catch (Exception ex)
-                {
-                    AppendOpennessLog("导出失败: " + ex.Message);
-                    MessageBox.Show(this, "导出失败：" + ex.Message, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
-                }
+            try
+            {
+                var svc = new TiaOpennessDynamicService();
+                svc.BindPortalVersion(portal);
+                var logs = svc.ExportAllBlocksFromRunningTia(picked, _currentPlc?.ProjectName);
+                foreach (var l in logs) AppendOpennessLog(l);
+                TxtDowngradeSrcDir.Text = picked;
+                _userSettings.LastDowngradeSrcDir = picked;
+                UserSettingsService.Save(_userSettings);
+            }
+            catch (Exception ex)
+            {
+                AppendOpennessLog("导出失败: " + ex.Message);
+                MessageBox.Show(this, "导出失败：" + ex.Message, "提示", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 
         private void BtnBrowseDowngradeSrc_Click(object sender, RoutedEventArgs e)
         {
-            using (var folderDlg = new System.Windows.Forms.FolderBrowserDialog())
+            string picked = UserSettingsService.PickFolder("选择高版本博途导出的 SimaticML XML 目录", _userSettings.LastDowngradeSrcDir);
+            if (!string.IsNullOrWhiteSpace(picked))
             {
-                folderDlg.Description = "选择高版本博途导出的 SimaticML XML 目录";
-                if (folderDlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                    TxtDowngradeSrcDir.Text = folderDlg.SelectedPath;
+                TxtDowngradeSrcDir.Text = picked;
+                _userSettings.LastDowngradeSrcDir = picked;
+                UserSettingsService.Save(_userSettings);
             }
         }
 
@@ -1855,33 +2263,39 @@ namespace TiaPlcGen.Desktop
                     }
                 }
 
-                // 1. 多 PLC 栏 + 架构树 + 伺服隔离信号视图
+                // 1. 默认极简起步视图（1台PLC -> 1个工位 -> 1台示例气缸，清晰无冗余）
                 NavModeling.IsChecked = true;
                 SwitchActivePlc(_solution.Plcs[0], ArchSelectedNodeKind.Actuator);
-                _currentSubDevice = _currentPlc.SubDevices[0];
-                _currentActuator = _currentSubDevice.Actuators[1]; // 横移定位伺服轴
-                BindSelectedNodeToBottomPanel();
-                CaptureCurrent("01_multi_plc_isolated_io.png");
+                CaptureCurrent("01_minimal_starter.png");
 
-                // 2. 选中 PLC 根节点展示参数 + 博途项目树文件夹分层预览
+                // 2. PLC 根节点：工业通讯协议 (8大协议) + 右侧分层与集中总控 DB100 预览树
+                _currentPlc.CommSuite.EnableModbusRtuMaster = true;
+                _currentPlc.CommSuite.EnableModbusTcpServer = true;
+                _currentPlc.CommSuite.EnableS7PutGet = true;
+                _currentPlc.CommSuite.EnableTcpSocket = true;
+                _currentPlc.CommSuite.EnableProfinetIo = true;
                 _selectedNodeKind = ArchSelectedNodeKind.PlcRoot;
+                TabPlcComm.IsChecked = true;
                 BindSelectedNodeToBottomPanel();
-                CaptureCurrent("02_plc_root_folder_tree.png");
+                CaptureCurrent("02_plc_comm_suite.png");
 
-                // 3. 切换到第 2 台 PLC 并查看工位隔离块汇总视图
-                SwitchActivePlc(_solution.Plcs[1], ArchSelectedNodeKind.Station);
-                CaptureCurrent("03_plc2_station_isolated.png");
+                // 3. 三栏分层模板库（电机 / 气缸 / 工业通讯协议 / 传感器 + 自定义分层管理）
+                NavTemplates.IsChecked = true;
+                _selectedTemplateCategoryKey = "工业通讯协议";
+                RefreshTemplatesGrid();
+                CaptureCurrent("03_layered_templates.png");
 
-                // 4. 分层代码预览视图
+                // 4. 分层代码预览（展示集中报警/手自动总控 55_CentralCtrl.scl）
                 NavCodePreview.IsChecked = true;
                 RefreshCodePreviewList();
-                CaptureCurrent("04_layered_code_preview.png");
+                var centralFile = (LstPreviewFiles.ItemsSource as List<GeneratedCodeFile>)?.FirstOrDefault(f => f.FileName == "55_CentralCtrl.scl");
+                if (centralFile != null) LstPreviewFiles.SelectedItem = centralFile;
+                CaptureCurrent("04_central_db_code.png");
 
-                // 5. 博途多 PLC 工程生成与联调视图
+                // 5. 博途工程与持久化路径记忆面板
                 NavToolbox.IsChecked = true;
-                ToolTabOnline.IsChecked = true;
-                RefreshOnlineDebugTable();
-                CaptureCurrent("05_online_isolated_db.png");
+                ToolTabOpenness.IsChecked = true;
+                CaptureCurrent("05_openness_path_panel.png");
             }
         }
 

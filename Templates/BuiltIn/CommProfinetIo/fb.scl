@@ -1,0 +1,41 @@
+// =============================================================================
+// 工业通讯模板: PROFINET IO / I-Device 报文握手与看门狗监控
+// 技术支持-联系QQ:1569491335-齐
+// =============================================================================
+FUNCTION_BLOCK "FB_Comm_ProfinetIo"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_enable : Bool := TRUE;
+      i_watchdogTime : Time := T#2S;
+   END_VAR
+   VAR_OUTPUT 
+      o_online : Bool;
+      o_timeoutErr : Bool;
+   END_VAR
+   VAR 
+      statLastRxHeart : Byte := 0;
+      statTxHeart : Byte := 0;
+      instHeartPulse {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+      instWatchdog {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
+BEGIN
+   #instHeartPulse(IN := #i_enable AND NOT #instHeartPulse.Q, PT := T#500MS);
+   IF #instHeartPulse.Q THEN
+      IF #statTxHeart >= 250 THEN
+         #statTxHeart := 1;
+      ELSE
+         #statTxHeart := #statTxHeart + 1;
+      END_IF;
+   END_IF;
+   "DB_CommData".pnTxBuf[0] := #statTxHeart;
+
+   #instWatchdog(
+      IN := #i_enable AND ("DB_CommData".pnRxBuf[0] = #statLastRxHeart),
+      PT := #i_watchdogTime
+   );
+   #statLastRxHeart := "DB_CommData".pnRxBuf[0];
+
+   #o_timeoutErr := #instWatchdog.Q;
+   #o_online := #i_enable AND NOT #o_timeoutErr;
+END_FUNCTION_BLOCK

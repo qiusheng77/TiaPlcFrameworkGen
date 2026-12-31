@@ -26,8 +26,9 @@ namespace TiaPlcGen.CommBridge
             var sb = new StringBuilder();
             sb.AppendLine("// =============================================================================");
             sb.AppendLine("// 自动生成的 C# 上位机 S7-1200 通讯服务类 (基于 HslCommunication)");
+            sb.AppendLine($"// {AppBranding.ProductName} {AppBranding.Version} | {AppBranding.SupportTag}");
             sb.AppendLine($"// 对应 PLC 站点: {project.ProjectName} | IP: {project.PlcIpAddress}");
-            sb.AppendLine($"// 各工位独立隔离非优化块: {dbSummaryText}");
+            sb.AppendLine($"// 集中总控与报警块: DB_CentralCtrl=DB{project.HmiDbBaseNumber} | 各工位独立非优化块: {dbSummaryText}");
             sb.AppendLine("// =============================================================================");
             sb.AppendLine("using System;");
             sb.AppendLine("using HslCommunication;");

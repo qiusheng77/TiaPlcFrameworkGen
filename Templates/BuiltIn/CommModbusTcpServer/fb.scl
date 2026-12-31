@@ -1,0 +1,46 @@
+// =============================================================================
+// 工业通讯模板: 以太网 Modbus TCP 服务器 (MB_SERVER)
+// 技术支持-联系QQ:1569491335-齐
+// =============================================================================
+FUNCTION_BLOCK "FB_Comm_ModbusTcpServer"
+{ S7_Optimized_Access := 'TRUE' }
+VERSION : 0.1
+   VAR_INPUT 
+      i_enable : Bool := TRUE;
+      i_connId : CONN_OUC := 10;
+      i_listenPort : UInt := 502;
+   END_VAR
+   VAR_OUTPUT 
+      o_newData : Bool;
+      o_error : Bool;
+      o_status : Word;
+   END_VAR
+   VAR 
+      statConn {InstructionName := 'TCON_IP_v4'; LibVersion := '1.0'} : TCON_IP_v4;
+      instMbServer {InstructionName := 'MB_SERVER'; LibVersion := '5.2'} : MB_SERVER;
+      statNdr : Bool;
+      statDr : Bool;
+      statErr : Bool;
+      statStatus : Word;
+   END_VAR
+BEGIN
+   #statConn.InterfaceId := 64;
+   #statConn.ID := #i_connId;
+   #statConn.ConnectionType := 11;
+   #statConn.ActiveEstablished := FALSE;
+   #statConn.LocalPort := #i_listenPort;
+
+   #instMbServer(
+      DISCONNECT  := NOT #i_enable,
+      MB_HOLD_REG := "DB_CommData".tcpServerHoldReg,
+      CONNECT     := #statConn,
+      NDR         => #statNdr,
+      DR          => #statDr,
+      ERROR       => #statErr,
+      STATUS      => #statStatus
+   );
+
+   #o_newData := #statNdr;
+   #o_error := #statErr;
+   #o_status := #statStatus;
+END_FUNCTION_BLOCK
