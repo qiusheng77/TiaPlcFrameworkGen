@@ -28,6 +28,7 @@ VERSION : 0.1
       inAutoMode : Bool;             // 当前自动模式
       inManualMode : Bool;           // 当前手动模式
       globalError : Bool;            // 全线综合报警
+      pulse1Hz : Bool;               // 内部软件 1Hz 通讯心跳秒脉冲 (零硬件时钟字节依赖)
    END_STRUCT;
 END_TYPE
 ");
@@ -93,7 +94,6 @@ NON_RETAIN
       sys : ""typeSysCtrl"";
    END_VAR
 BEGIN
-   sys.cmdManualMode := TRUE;
    sys.eStopOk := TRUE;
 END_DATA_BLOCK
 
@@ -103,23 +103,37 @@ VERSION : 0.1
    VAR_IN_OUT 
       iq_sys : ""typeSysCtrl"";
    END_VAR
+   VAR
+      statPulse1Hz : Bool := FALSE;
+      instPulseTimer {InstructionName := 'TON_TIME'; LibVersion := '1.0'} : TON_TIME;
+   END_VAR
 BEGIN
-   REGION 00_首次扫描标志 (DB_Sys 为 NON_RETAIN, CPU 每次启动 initDone 复位为 FALSE)
+   REGION 00_首次扫描初始化与 1Hz 软件心跳脉冲 (零硬件时钟依赖)
       #iq_sys.firstScan := NOT #iq_sys.initDone;
+      IF #iq_sys.firstScan THEN
+         #iq_sys.inAutoMode := FALSE;
+         #iq_sys.inManualMode := TRUE;
+      END_IF;
       #iq_sys.initDone := TRUE;
+
+      #instPulseTimer(IN := NOT #instPulseTimer.Q, PT := T#500MS);
+      IF #instPulseTimer.Q THEN
+         #statPulse1Hz := NOT #statPulse1Hz;
+      END_IF;
+      #iq_sys.pulse1Hz := #statPulse1Hz;
    END_REGION
 
-   REGION 01_急停联锁与手自动切换
+   REGION 01_急停联锁与手自动切换 (脉冲安全切换，绝不锁死)
       IF NOT #iq_sys.eStopOk THEN
          #iq_sys.inAutoMode := FALSE;
          #iq_sys.inManualMode := FALSE;
       ELSE
-         IF #iq_sys.cmdAutoMode AND NOT #iq_sys.globalError THEN
-            #iq_sys.inAutoMode := TRUE;
-            #iq_sys.inManualMode := FALSE;
-         ELSIF #iq_sys.cmdManualMode OR #iq_sys.cmdStop THEN
+         IF #iq_sys.cmdManualMode OR #iq_sys.cmdStop THEN
             #iq_sys.inAutoMode := FALSE;
             #iq_sys.inManualMode := TRUE;
+         ELSIF #iq_sys.cmdAutoMode AND NOT #iq_sys.globalError THEN
+            #iq_sys.inAutoMode := TRUE;
+            #iq_sys.inManualMode := FALSE;
          END_IF;
       END_IF;
    END_REGION

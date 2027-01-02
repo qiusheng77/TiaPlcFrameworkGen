@@ -257,6 +257,12 @@ namespace TiaPlcGen.Openness
                             Log($"[网口 IP 配置] {stationName} -> {plc.PlcIpAddress}");
                     }
 
+                    // 自动勾选 CPU 保护属性中的“允许来自远程对象的 PUT/GET 通信访问”，确保 S7 HMI / C# 上位机 / 威纶通免手工配置即可直连！
+                    if (TryEnablePutGetCommunication(createdDevice, out string pgDetail))
+                        Log($"[PUT/GET 通信自动开启] {stationName} -> {pgDetail}");
+                    else
+                        Log($"[PUT/GET 提示] {stationName}: {pgDetail}");
+
                     // 仅在当前新建的 createdDevice 内部获取对应 PlcSoftware，确保多台 PLC 互不串扰
                     dynamic plcSoftware = SearchDeviceItemsForPlc(createdDevice.DeviceItems, softwareContainerType);
                     if (plcSoftware == null)
@@ -294,6 +300,56 @@ namespace TiaPlcGen.Openness
             Log($"[多 PLC 博途工程已保存并打开] {createdApFilePath}");
 
             return logs;
+        }
+
+        private bool TryEnablePutGetCommunication(dynamic device, out string detail)
+        {
+            detail = "未能自动定位 CPU PUT/GET 属性，请在博途设备组态 -> 保护与安全 -> 连接机制中手工勾选 PUT/GET";
+            try
+            {
+                if (TryEnablePutGetOnDeviceItemsRecursive(device.DeviceItems))
+                {
+                    detail = "已自动开启 PermitAccessWithPutGet=True（威纶通/独立触屏/C#上位机可直接 S7 联调）";
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                detail = $"当前博途固件版本限制自动写入 PUT/GET（{ex.Message}），请在硬件组态手动勾选";
+            }
+            return false;
+        }
+
+        private bool TryEnablePutGetOnDeviceItemsRecursive(dynamic items)
+        {
+            foreach (dynamic item in items)
+            {
+                try
+                {
+                    var attrInfos = item.GetAttributeInfos() as IEnumerable;
+                    if (attrInfos != null)
+                    {
+                        foreach (dynamic info in attrInfos)
+                        {
+                            string attrName = Convert.ToString(info.Name) ?? string.Empty;
+                            if (string.Equals(attrName, "PermitAccessWithPutGet", StringComparison.OrdinalIgnoreCase))
+                            {
+                                item.SetAttribute("PermitAccessWithPutGet", true);
+                                return true;
+                            }
+                        }
+                    }
+                }
+                catch { }
+
+                try
+                {
+                    if (TryEnablePutGetOnDeviceItemsRecursive(item.DeviceItems))
+                        return true;
+                }
+                catch { }
+            }
+            return false;
         }
 
         private bool TrySetPlcIpAddress(dynamic device, string ipAddress)
@@ -406,6 +462,8 @@ namespace TiaPlcGen.Openness
                                 Log($"[自动补建控制器] {stationName}");
                                 if (!string.IsNullOrWhiteSpace(plc.PlcIpAddress))
                                     TrySetPlcIpAddress(createdDevice, plc.PlcIpAddress);
+                                if (TryEnablePutGetCommunication(createdDevice, out string pgMsg))
+                                    Log($"[PUT/GET 通信自动开启] {stationName} -> {pgMsg}");
                                 plcSoftware = SearchDeviceItemsForPlc(createdDevice.DeviceItems, softwareContainerType);
                             }
                         }
@@ -624,6 +682,24 @@ namespace TiaPlcGen.Openness
             catch
             {
                 // 若当前已有自定义 Main 且无法删除，忽略即可
+            }
+
+            // 1b. 若存在可选物理地址变量表 PLC_Tags_Physical.xml，务必在导入 FC_MapIn/FC_MapOut 之前先行导入博途 PLC 变量表！
+            if (!string.IsNullOrWhiteSpace(manifest.PhysicalTagTableRelativePath))
+            {
+                string tagXmlFullPath = Path.Combine(exportedBundleDir, manifest.PhysicalTagTableRelativePath.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(tagXmlFullPath))
+                {
+                    try
+                    {
+                        InvokeImport(plcSoftware.TagTableGroup.TagTables, new FileInfo(tagXmlFullPath), overrideOpt);
+                        logs.Add($"[导入物理变量表] PLC变量表/{Path.GetFileName(tagXmlFullPath)} (供 FC_MapIn/Out 直接引用)");
+                    }
+                    catch (Exception ex)
+                    {
+                        logs.Add($"[物理变量表导入提示] {Path.GetFileName(tagXmlFullPath)}: {ex.Message}");
+                    }
+                }
             }
 
             dynamic extSources = plcSoftware.ExternalSourceGroup.ExternalSources;

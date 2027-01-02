@@ -151,10 +151,14 @@ namespace TiaPlcGen.Core.Generators
             return plc != null && plc.GenerationMode == CodeGenMode.AllLad ? BlockLanguageMode.Lad : BlockLanguageMode.Scl;
         }
 
-        /// <summary>判断某标准模板在本 PLC 中是否以原生 LAD 梯形图 XML 形式输出（支持单块自由切换且保证同块不重名）</summary>
+        /// <summary>判断某标准模板在本 PLC 中是否以原生 LAD 梯形图 XML 形式输出（支持单块自由切换，并自动保护复杂算法/报文/PID 块不被精简梯形图覆盖）</summary>
         public static bool ResolveTemplateUseLad(PlcProjectConfig plc, ActuatorTemplate tpl)
         {
             if (plc == null || tpl == null) return false;
+            // 复杂多字报文/PID/变频/伺服/通讯/LGF 算法块保持完整 SCL 内核，外部工位调用层仍为原生 LAD 调用方框，杜绝语义丢失！
+            if (!SimaticMlBlockLadSynthesizer.IsFullNativeLadEligible(tpl))
+                return false;
+
             var users = plc.SubDevices.SelectMany(s => s.Actuators)
                 .Where(a => string.Equals(a.TemplateId, tpl.Id, StringComparison.OrdinalIgnoreCase))
                 .ToList();

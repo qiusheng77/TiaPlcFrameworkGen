@@ -180,6 +180,15 @@ BEGIN
                         sb.AppendLine($"   \"{hmiDb}\".{sym}.torqueLimitPct := \"DB_Param_Retain\".{p}.{sym}.torqueLimitPct;");
                         anySync = true;
                     }
+                    else if (udt.Equals("typeServoAxisCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"   // [{act.Name}] 同步断电保持点动/默认速度参数至独立伺服控制块");
+                        sb.AppendLine($"   \"{hmiDb}\".{sym}.jogSpeedInt := REAL_TO_INT(\"DB_Param_Retain\".{p}.{sym}.jogVel);");
+                        sb.AppendLine($"   IF \"{hmiDb}\".{sym}.targetVel <= 0.0 THEN");
+                        sb.AppendLine($"      \"{hmiDb}\".{sym}.targetVel := \"DB_Param_Retain\".{p}.{sym}.defaultVel;");
+                        sb.AppendLine("   END_IF;");
+                        anySync = true;
+                    }
                     else if (udt.Equals("typeAnalogCtrl", StringComparison.OrdinalIgnoreCase))
                     {
                         sb.AppendLine($"   \"{hmiDb}\".{sym}.highAlarmLimit := \"DB_Param_Retain\".{p}.{sym}.highAlarmLimit;");

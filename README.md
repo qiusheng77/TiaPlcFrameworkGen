@@ -1,14 +1,15 @@
 <div align="center">
 
-# TIA Studio (`v0.4.0`)
+# TIA Studio (`v0.5.0`)
 
-**西门子博途（TIA Portal V16 ~ V21）多 PLC 模块化框架 · 人机面板 (HMI) 全栈联产台**
+**西门子博途（TIA Portal V16 ~ V21）多 PLC 模块化框架 · 零配置独立人机面板 (HMI) 全栈台**
 
-[![Version](https://img.shields.io/badge/Version-v0.4.0-2563EB?style=flat-square)](https://github.com/qiusheng77/TiaPlcFrameworkGen/releases)
+[![Version](https://img.shields.io/badge/Version-v0.5.0-2563EB?style=flat-square)](https://github.com/qiusheng77/TiaPlcFrameworkGen/releases)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20x64%20%7C%20.NET%204.8-0F172A?style=flat-square)](#)
 [![TIA Portal](https://img.shields.io/badge/TIA%20Portal-V16%20~%20V21-10B981?style=flat-square)](#)
 [![Templates](https://img.shields.io/badge/Standard%20Blocks-50%20Templates%20%2F%209%20Layers-7C3AED?style=flat-square)](#)
-[![HMI Studio](https://img.shields.io/badge/HMI%204--Target-Weintek%20%7C%20FUXA%20%7C%20HTML5%20%7C%20WPF-0F766E?style=flat-square)](#)
+[![HMI Runtime](https://img.shields.io/badge/Zero--Config%20HMI-Standalone%20EXE%20%7C%20Weintek%20%7C%20HTML5%20%7C%20FUXA-0F766E?style=flat-square)](#)
+[![Self Tests](https://img.shields.io/badge/Self--Tests-45%2F45%20PASS%20%7C%200%20SCL%20Symbol%20Errors-16A34A?style=flat-square)](#)
 [![License](https://img.shields.io/badge/License-MIT-F59E0B?style=flat-square)](LICENSE)
 
 > **技术支持与定制交流**：**`技术支持-联系qiuqi19491001@gmail-齐`**
@@ -21,81 +22,79 @@
 
 在非标自动化与产线设备开发中，工程师接手一台新机器时，80% 的时间都耗在重复搭建 PLC 骨架和触摸屏画面、核对成百上千条 IO/报警地址上。
 
-**TIA Studio 的核心理念：一次建模，同步生成「PLC 隔离框架 + 中间变量桥接层 + 四端人机面板 (HMI) 框架」，同时把最后 20% 核心工艺顺滑交回博途与组态软件精雕细琢！**
+**TIA Studio 的核心工作流：先搭 PLC 框架、只写工艺逻辑；全部改完后再独立一键生成零配置、双击即可直接上线运行的人机面板程序！**
+
+- **博途 PLC 生成**与**人机面板程序生成**采用 **分离式独立按钮**（`生成博途项目 (.ap)` / `生成人机面板程序`），便于在开发阶段反复增删工位/设备后再生成最终触摸屏，互不掣肘！
+- 内置 **SCL 静态 UDT/DB 成员符号校验器**（`SclStaticSymbolVerifier`），在进入博途编译前即可 100% 拦截未定义成员与字段拼写错误，保证全套生成代码进博途零编译报错。
 
 ```text
-[现场真实 IO]        [PLC 业务隔离层]             [HMI 统一中间变量桥接层 (零物理IO直连!)]            [多形态人机面板载体]
-%I0.0 / %Q0.0  ──▶  DB_IO_St01 / DB_IO_St02  ──▶  DB_HMI_Bridge [DB300, 固定非优化布局]              ├─ 1. 软件内置实时可交互 HMI 触屏预览 (支持直连S7)
-(可选填写)          FC_StXX_MapIn/Out             ├─ SysZone    (0..63B)    模式/启停/回原/产能/心跳  ├─ 2. 威纶通 EasyBuilder Pro 整套导入包 (+本地母版)
-                                                  ├─ IoMonitor  (64..319B)  256DI / 256DO / 32AI/AO  ├─ 3. MIT 开源 FUXA Web SCADA 工程 (.json)
-                    DB_HMI_St01..StXX  ────────▶  ├─ Cyl/Nozzle (CY01..50 / NZ01..20 固定步距槽位)   ├─ 4. 独立单文件交互式 HTML5 触摸屏效果图 (.html)
-                    DB_Param_Retain    ────────▶  ├─ AxisSlots  (M01..32 轴与10点位教导固定槽位)      └─ 5. 独立 C# WPF 工控机触屏源码 + HslCommunication SDK
+[现场真实 IO]        [PLC 业务隔离层]             [HMI 统一中间变量桥接层 (零物理IO直连!)]            [独立生成的多形态人机面板成品]
+%I0.0 / %Q0.0  ──▶  DB_IO_St01 / DB_IO_St02  ──▶  DB_HMI_Bridge [DB300, 固定非优化布局]              ├─ 1. 零配置独立工控触屏程序 TiaPlcGen.HmiRuntime.exe (双击即跑!)
+(自动入博途变量表)   FC_StXX_MapIn/Out             ├─ SysZone    (0..63B)    模式/启停/回原/产能/心跳  ├─ 2. 威纶通 EasyBuilder Pro 整套导入包 (+可选本地母版)
+                                                  ├─ IoMonitor  (64..319B)  256DI / 256DO / 32AI/AO  ├─ 3. 软件内实时可交互 HMI 仿真台 (支持 250ms 直连 S7 轮询)
+                    DB_HMI_St01..StXX  ────────▶  ├─ Cyl/Nozzle (CY01..50 / NZ01..20 固定步距槽位)   ├─ 4. 独立单文件交互式 HTML5 触摸屏 (.html)
+                    DB_Param_Retain    ────────▶  ├─ AxisSlots  (M01..32 轴 + 1..16点位在线示教回读) └─ 5. MIT 开源 FUXA Web SCADA (.json) + C# 高速 SDK
                     FC_HMI_BridgeSync             └─ Custom     (自定义 Bool / Int / Real 中间变量)
 ```
 
 ---
 
-## 二、实机界面展示 (`v0.4.0`)
+## 二、实机界面展示 (`v0.5.0`)
 
-### 1. 干净极简的欢迎起步页（支持直接从整机 Excel 点表建项）
-![欢迎起步页](docs/images/01_welcome_clean_start.png)
+### 1. 全新独立可运行工控触屏程序 (`TiaPlcGen.HmiRuntime.exe` · 零配置双击即用)
+点击 **「生成人机面板程序」** 后自动在 `01_可直接运行_工控触屏程序/` 目录中产出独立可执行程序 `TiaPlcGen.HmiRuntime.exe` 与 `hmi_project.json`：
+- **开箱即用**：双击 `启动人机面板.bat` 即刻进入完整 **8 大工业标准画面**（运行主页 / 工站手动 / 分页气缸与吸嘴 / 马达与伺服 10 点位在线示教 / 16 点分页 IO 监控矩阵 / 256 位实时与历史报警 CSV / 配方与自定义变量 / 系统 IP 改配与保养），支持 **`F11` 全屏工控 Kiosk 模式**；
+- **在线 200ms 批量轮询 & 无缝离线仿真**：未接 PLC 时可离线演练全套逻辑，接上真实 S7-1200 后点顶栏 **「连接 PLC」** 立即以连续字节包高速读写 `DB300` / `DB100` / `DB150`（绝不直连物理 `%I/%Q`），报警边沿自动记录至本地 `alarm_history.csv`！
 
-### 2. 全新「人机面板框架」实时交互预览台 & 独立「生成人机面板框架」按钮
-- 内置 **4 套主流工业 HMI 框架风格**（经典非标多页工业风 CY/NZ/M 槽位、深色现代 SCADA 大屏风、精益紧凑 7/10 寸小屏风、多工位产线 OEE 看板风）与 **5 档工业分辨率**；
-- 软件内直接呈现 **高保真可交互工业触屏效果**（7 大页面自由切换、点击按钮体验手自动/回原/IO 点亮/256 位报警触发，还可一键切换 **直连真实 S7-1200 在线实操**！）；
-- 点击独立 **「生成人机面板框架」** 按钮，一次性输出 PLC 桥接块 + 威纶通官方导入包 + 开源 FUXA JSON + 单文件 HTML5 触屏 + C# WPF 工控触屏源码！
-
-| 实时交互式 HMI 触屏主页 (`DB300` 中间变量桥接) | IO 隔离监控矩阵页（严格绑定 `DB300.IoMonitor`，零物理 `%I/%Q`） |
+| 独立工控触屏 · 运行主页（8 画面导航 + 心跳 + `F11` 全屏） | 独立工控触屏 · 伺服轴调试与 1~10 点位在线示教 (`DB150` 断电保持) |
 | :---: | :---: |
-| ![人机面板实时预览](docs/images/08_hmi_panel_preview.png) | ![IO监控矩阵页](docs/images/08b_hmi_io_matrix.png) |
+| ![独立工控触屏主页](docs/images/10_hmi_runtime_home.png) | ![独立工控触屏伺服示教](docs/images/11_hmi_runtime_axis_teach.png) |
 
-### 3. 中间变量与 IO 隔离映射管理台（完整溯源 + 自由增删自定义中间变量）
-清晰列出全部系统总控、DI/DO/AI/AO 监控、气缸 `CY01~50`、吸嘴 `NZ01~20`、马达/伺服轴 `M01~32`、256 位报警与自定义中间变量的 **`PLC 隔离源 ↔ S7 中间地址 (DB300/DB100) ↔ 威纶通地址 ↔ 绑定画面`** 对应关系，支持自由增删自定义中间变量并一键导出 Excel 核对表。
-
-![中间变量与IO隔离映射表](docs/images/09_hmi_intermediate_map.png)
-
-### 4. 可视化多 PLC 拓扑 + Excel 双向点表 + 可选物理地址 + 单块 SCL/LAD 实时切换
-![架构建模与单块LAD切换](docs/images/02b_actuator_compact_lad.png)
-
-### 5. 9 大工业分层 · 50 套外置标准功能块库（含主流运动控制报文与机器人全集）
-![分层模板库与运动控制报文](docs/images/04_layered_templates.png)
-
-### 6. 256 位固定偏移总控 `DB100` & 工位开机三件套（防撞互锁 + 一键回原 + Round-Trip 保护区）
-| 256 位精细报警与固定偏移总控 (`55_CentralCtrl.scl`) | 防撞互锁与一键回原三件套 (`23b_St01_HomingAndInterlock.scl`) |
+| 独立工控触屏 · 16 点分页 IO 监控矩阵（严守 `DB300` 零物理 IO） | TIA Studio 桌面端 · 分离式 PLC/HMI 生成与 250ms 实时仿真台 |
 | :---: | :---: |
-| ![集中总控DB100](docs/images/05_central_db_code.png) | ![防撞互锁与一键回原](docs/images/06_homing_interlock_code.png) |
+| ![独立工控触屏IO矩阵](docs/images/12_hmi_runtime_io_matrix.png) | ![桌面端人机设计台](docs/images/08_hmi_panel_preview.png) |
+
+### 2. 干净极简的欢迎起步页 & 可视化多 PLC 拓扑建模
+| 干净欢迎起步页（支持无损 Excel 双向点表） | 多 PLC 拓扑 + 可选物理地址 + 单块 SCL/LAD 实时切换 |
+| :---: | :---: |
+| ![欢迎起步页](docs/images/01_welcome_clean_start.png) | ![架构建模与单块LAD切换](docs/images/02b_actuator_compact_lad.png) |
+
+### 3. 9 大工业分层 · 50 套外置标准块 & 中间变量隔离映射总表
+| 9 大工业分层 · 50 套标准功能块（含主流运动报文与机器人） | 中间变量与 IO 隔离映射管理台（零物理 `%I/%Q` 直连） |
+| :---: | :---: |
+| ![分层模板库](docs/images/04_layered_templates.png) | ![中间变量与IO隔离映射表](docs/images/09_hmi_intermediate_map.png) |
 
 ---
 
-## 三、`v0.4.0` 全量核心能力一览
+## 三、`v0.5.0` 全量升级与核心能力一览（45 / 45 项自动化严测通过）
 
-| 模块 | 核心特性（均已通过 40 / 40 项端到端自动化校验） |
+| 模块 | `v0.5.0` 核心升级与工业特性 |
 | :--- | :--- |
-| **HMI 中间变量隔离层 (`DB300`)** | 新增固定非优化 `DB_HMI_Bridge [DB300]`（2640 字节固定布局）与 `FC_HMI_BridgeSync`；自动把各工位 `DB_IO_StXX` 汇总至 `IoMonitor`、把设备自动分配至 `CY01..50` / `NZ01..20` / `M01..32` 固定槽位，并支持自定义 `Bool/Int/Real` 中间变量与 Round-Trip 保护区；**HMI 永远不直连真实物理 `%I/%Q`**！ |
-| **四端 HMI 框架一键直生** | 独立「生成人机面板框架」主按钮一次输出：① **软件内实时可交互预览（支持直连 S7-1200）**；② **威纶通 EasyBuilder Pro 官方全套导入包**（地址标签 CSV + 完整 `CY/NZ/M/M..P1..10/DI/DO` **文字标签库 `.xlsx`** + 官方 **26 列原生事件报警 `.xlsx`** + 索引寄存器宏 `.mcr` + 可选本地 `.emtp/.cmtp` 母版自动拷贝与一键启动本机 EBPro）；③ **MIT 开源 FUXA Web SCADA 工程 `.json`**（4 画面 SVG + SiemensS7 驱动）；④ **零依赖单文件交互式 HTML5 触摸屏 `.html`**；⑤ **独立 C# WPF 工控机触屏源码**。 |
-| **整机 Excel 双向点表 + 可选物理映射** | 零依赖 OpenXML `.xlsx` / `.csv` 双向导入导出（附 50 套模板速查 Sheet2）；选填 `%I0.0 / %Q0.1 / %IW64` 后自动输出博途 `PLC_Tags_Physical.xml` 与编译即用 `FC_StXX_MapIn/Out`，同时功能块层严格零物理 IO 耦合。 |
-| **工位开机三件套 + Round-Trip 无损合并** | 每工位自动生成 `FC_StXX_Interlock`（防撞互锁）+ `FB_StXX_Homing`（一键回原）+ `FB_StXX_Sequence`（暂停与 30s 防卡滞看门狗）；二次增删设备重导自动保留所有 `// <USER-CODE-START>` 用户手写区。 |
-| **256 位精细报警 + C# 高速批量 SDK** | `DB_CentralCtrl [DB100]` 固定 0..41 字节永不漂移；`CSharpSdkCodeGenerator` 生成单次批量读取 `PollAllOnce()` + 256 位报警边沿事件 `OnAlarmRaised/OnAlarmCleared` + `DB150` 保持配方读写。 |
-| **50 套外置模板 & 单块 SCL/LAD 混编** | 9 大工业分层（含 12 套 PROFIdrive / CiA 402 / 电缸 / 机器人报文与 8 大通讯协议）；任意单块/单工位支持 SCL 与原生 1:1 LAD（含 IEC `TON` 定时器）自由混编；全部 50 套模板与 `OB1_Main.xml` 均通过 **西门子 Portal V21 & V17 官方 XSD Schema 零误差校验**。 |
+| **零编译错误与运行态闭环修复** | ① 修复 `typeSysCtrl.pulse1Hz` + 新增真实 1Hz 软件振荡器 (`instPulseTimer`)；② 修复 `DB_CentralCtrl.Mode` 脉冲死锁（`FC_Central_PostSync` 末尾单周期自动清零）；③ 全量校正 `FC_HMI_BridgeSync` 中 7 大 UDT / `DB_Param_Retain.Recipe` 真实字段名并接通 **1..16 点位在线示教回读**；④ 升级 `FB_StXX_Homing` 等待全部气缸真实 `atHome` 到位后再回伺服原点 (`isHomed`)；⑤ 新增内置 **`SclStaticSymbolVerifier`** 静态符号校验器，全量 7 大 UDT + 8 协议 **0 处未定义成员错误**！ |
+| **博途 Openness 开箱即联** | ① 自动将 `PLC_Tags_Physical.xml` 注册至导入清单，在导入 `FC_MapIn/Out` 前先行导入博途 PLC 变量表；② 新建 S7-1200 CPU 时自动开启 **`PermitAccessWithPutGet = True`**，免去现场手工勾选 PUT/GET 的繁琐步骤。 |
+| **独立零配置工控触屏 (`HmiRuntime.exe`)** | 新增独立项目 `TiaPlcGen.HmiRuntime.exe`，随 **「生成人机面板程序」** 一键随包拷贝并产出 `hmi_project.json` + `启动人机面板.bat`；支持 4 套视觉皮肤、200ms S7-1200 连续块轮询、按住点动 `JOG+/-`、1..10 点位在线示教、256 位报警历史 CSV 导出、现场免编译改 IP 重连与 `F11` 全屏 Kiosk！ |
+| **分离式生成 & 桌面端增强** | 保持 **`生成博途项目 (.ap)`** 与 **`生成人机面板程序`** 严格解耦独立；桌面端 `HmiStudioView` 新增 250ms 真实 S7 轮询定时器与 **「试运行触屏 (.exe)」** 一键启动；保存/导出前自动强制提交 `DataGrid` 未失焦单元格编辑；新增 `DB300` / `DB100` 容量越界预警（拒绝静默截断）。 |
+| **LAD 语义防丢 & 无损 Excel 双向** | 复杂报文/PID/变频/伺服块在 LAD 模式下自动保留完整 SCL 算法核（外层工位调用块仍为原生 LAD 调用方框），开关气缸/电机原生 LAD 完整包含手动点动与到位状态回写；Excel `.xlsx` 新增第 3 页隐藏元数据 `工程配置元数据_勿删`，实现 CPU 订货号、通讯套件、工艺参数与 HMI 配置的 **100% 无损双向往返**。 |
 
 ---
 
 ## 四、快速上手
 
 ### 方式 1：直接下载绿色免安装版（推荐）
-1. 前往右侧 **[Releases](https://github.com/qiusheng77/TiaPlcFrameworkGen/releases)** 页面下载最新版 **`TIA_Studio_v0.4.0_Win64.zip`**，或直接下载仓库内置包 **[`release/TIA_Studio_v0.4.0_Win64.zip`](release/TIA_Studio_v0.4.0_Win64.zip)**；
-2. 解压至任意目录（无需安装），双击运行 **`TiaPlcGen.Desktop.exe`**；
-3. 点击 **「双 PLC 产线演示」** 或 **「从 Excel 点表导入」** -> 切换到左侧 **「人机面板与中间变量」** -> 切换 4 套工业风格实时体验触屏效果，点击 **「生成人机面板框架」** 一键产出全套交付物！
+1. 前往右侧 **[Releases](https://github.com/qiusheng77/TiaPlcFrameworkGen/releases)** 页面下载最新版 **`TIA_Studio_v0.5.0_Win64.zip`**，或直接下载仓库内置包 **[`release/TIA_Studio_v0.5.0_Win64.zip`](release/TIA_Studio_v0.5.0_Win64.zip)**；
+2. 解压至任意目录（无需安装，内置完整 `TiaPlcGen.HmiRuntime.exe` 与 50 套标准模板库），双击运行 **`TiaPlcGen.Desktop.exe`**；
+3. **第 1 步（搭 PLC 框架）**：新建或从 Excel 导入多 PLC 与工位设备 -> 点击 **`生成博途项目 (.ap)`** -> 在博途中只专注编写核心工艺步序；
+4. **第 2 步（出成品人机面板）**：全部设备定型后切换到 **「人机面板与中间变量」** -> 点击 **`生成人机面板程序`** -> 双击输出目录中的 **`启动人机面板.bat`** 或将威纶通导入包直接导入 EasyBuilder Pro 即可上线运行！
 
-### 方式 2：从源码编译与运行 40 项端到端自动化自测
+### 方式 2：从源码编译与运行 45 项端到端自动化自测
 ```powershell
 git clone https://github.com/qiusheng77/TiaPlcFrameworkGen.git
 cd TiaPlcFrameworkGen
-msbuild TiaPlcFrameworkGen.sln /t:Build /p:Configuration=Release /p:UseSharedCompilation=false /nr:false
-.\src\TiaPlcGen.Desktop\bin\Release\TiaPlcGen.Desktop.exe --self-test
+msbuild TiaPlcFrameworkGen.sln /t:Rebuild /p:Configuration=Release /p:UseSharedCompilation=false /nr:false /m:1
+Start-Process .\src\TiaPlcGen.Desktop\bin\Release\TiaPlcGen.Desktop.exe -ArgumentList "--self-test","selftest.txt" -Wait -PassThru
 ```
 
-详细分层代码地图与 AI/工程师协作开发食谱请参阅 [ARCHITECTURE.md](ARCHITECTURE.md)。
+详细五工程分层代码地图与 AI/工程师协作开发食谱请参阅 [ARCHITECTURE.md](ARCHITECTURE.md)。
 
 ---
 
@@ -103,7 +102,8 @@ msbuild TiaPlcFrameworkGen.sln /t:Build /p:Configuration=Release /p:UseSharedCom
 
 - **`v0.1.0`**：50 套标准块（含 12 套主流运动报文与机器人）、`DB_Param_Retain [DB150]` 断电保持配方、1:1 原生 LAD 定时器升级、克隆/撤销/搜索。
 - **`v0.2.0` + `v0.3.0`**：整机 Excel 双向点表、可选物理映射、工位回原/互锁/步序三件套、Round-Trip 无损合并、256 位精细报警、威纶通与 C# 高速 SDK 联产。
-- **`v0.4.0`（当前已发布）**：**HMI 人机面板全栈引擎与中间变量隔离体系**——`DB_HMI_Bridge [DB300]` + `FC_HMI_BridgeSync`、内置 4 套工业 HMI 皮肤实时交互预览（支持直连 S7-1200）、中间变量与槽位管理台、独立「生成人机面板框架」按钮（威纶通 26 列报警/文字标签库/宏/本地母版 + MIT 开源 FUXA JSON + 单文件 HTML5 面板 + C# WPF 源码）。
+- **`v0.4.0`**：`DB_HMI_Bridge [DB300]` 中间变量桥接层、4 套工业 HMI 皮肤实时交互预览、威纶通 26 列原生事件表/文字标签库/宏、FUXA JSON & HTML5 触屏导出。
+- **`v0.5.0`（当前已发布）**：**全量代码审查缺陷清零 + 零配置独立可运行工控触屏 (`TiaPlcGen.HmiRuntime.exe`)**——彻底修复 UDT 字段错配与脉冲总控死锁、新增 SCL 静态符号校验器、自动导入物理变量表与开启 PUT/GET、实现 1..16 点位在线示教、无损 Excel 双向元数据、分离式 PLC/HMI 生成与双击直跑 8 画面工控触摸屏程序（45/45 项自动化严测通过）。
 - **`v1.0.0`（远期规划）**：解耦多 PLC 平台导出适配器（向 CODESYS / 汇川 InoProShop / 倍福 TwinCAT 3 扩展 `PLCopen TC6 XML`）、博途 WinCC Openness 画面直生、团队模板资产包（`.tiapkg`）。
 
 ---

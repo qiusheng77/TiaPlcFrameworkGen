@@ -34,12 +34,14 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button Content="浏览器预览 HTML5" Style="{StaticResource SoftAccentButton}" Height="30" Padding="10,0" FontSize="12" Margin="0,0,6,0"
+                    <Button Content="试运行触屏 (.exe)" Style="{StaticResource SoftAccentButton}" Height="30" Padding="10,0" FontSize="12" Margin="0,0,6,0"
+                            ToolTip="立即启动独立的零配置工控触屏可执行程序 (TiaPlcGen.HmiRuntime.exe) 体验完整 8 画面实操与 S7 联调" Click="BtnLaunchStandaloneHmi_Click"/>
+                    <Button Content="HTML5 预览" Style="{StaticResource SecondaryButton}" Height="30" Padding="9,0" FontSize="12" Margin="0,0,6,0"
                             ToolTip="直接生成并在系统浏览器打开交互式单文件 HTML5 触屏效果图" Click="BtnOpenHtml5Preview_Click"/>
-                    <Button x:Name="BtnLaunchEbPro" Content="启动本机 EBPro" Style="{StaticResource SecondaryButton}" Height="30" Padding="10,0" FontSize="12" Margin="0,0,6,0"
+                    <Button x:Name="BtnLaunchEbPro" Content="本机 EBPro" Style="{StaticResource SecondaryButton}" Height="30" Padding="9,0" FontSize="12" Margin="0,0,6,0"
                             ToolTip="自动检测并启动本机威纶通 EasyBuilder Pro（若已挂载 .emtp 母版则直接打开）" Click="BtnLaunchEbPro_Click"/>
-                    <Button Content="生成人机面板框架" Style="{StaticResource PrimaryButton}" Height="30" Padding="14,0" FontSize="12.5"
-                            ToolTip="一键输出 PLC 桥接块 DB300 + 威纶通26列报警/文字标签/宏 + 开源 FUXA JSON + HTML5 面板 + C# WPF 触屏源码"
+                    <Button Content="生成人机面板程序" Style="{StaticResource PrimaryButton}" Height="30" Padding="14,0" FontSize="12.5"
+                            ToolTip="独立一键生成：零配置双击即用工控触屏 (.exe + hmi_project.json) + 威纶通26列报警/文字标签/宏 + DB300 桥接块 + HTML5/FUXA"
                             Click="BtnGenerateHmiFramework_Click"/>
                 </StackPanel>
             </Grid>
@@ -302,9 +304,9 @@
 
                         <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="10,8">
                             <StackPanel>
-                                <TextBlock Text="一键生成人机面板框架包包含：" FontSize="12" FontWeight="Bold" Foreground="#1E40AF" Margin="0,0,0,4"/>
+                                <TextBlock Text="独立「生成人机面板程序」输出包包含：" FontSize="12" FontWeight="Bold" Foreground="#1E40AF" Margin="0,0,0,4"/>
                                 <TextBlock FontSize="11.3" Foreground="#1E3A8A" TextWrapping="Wrap" LineHeight="19"
-                                           Text="1. 00_PLC_Bridge：DB_HMI_Bridge [DB300] + FC_HMI_BridgeSync + 中间变量核对表.xlsx&#x0A;2. 01_Weintek_EBPro：地址标签 CSV + 文字标签库 + 26 列原生报警表 + 宏指令 + 本地母版&#x0A;3. 02_FUXA_WebSCADA：MIT 开源 FUXA 工程 JSON&#x0A;4. 03_HTML5_Panel：独立零依赖交互式 HTML5 触屏&#x0A;5. 04_CSharp_WpfHmi：C# WPF 工控机触屏源码"/>
+                                           Text="1. 01_可直接运行_工控触屏程序：双击即跑 TiaPlcGen.HmiRuntime.exe + hmi_project.json（8画面 + 10点位示教 + 报警CSV + S7在线）&#x0A;2. 02_威纶通_EasyBuilderPro导入包：标签 CSV + 文字标签库 + 26 列原生报警 + 宏指令 + 可选母版&#x0A;3. 03_PLC桥接块与中间变量总表：DB_HMI_Bridge [DB300] + FC_HMI_BridgeSync + 中间变量核对表.xlsx&#x0A;4. 04_扩展Web与FUXA导出：HTML5 单文件面板 + FUXA JSON + C# 源码参考"/>
                             </StackPanel>
                         </Border>
                     </StackPanel>

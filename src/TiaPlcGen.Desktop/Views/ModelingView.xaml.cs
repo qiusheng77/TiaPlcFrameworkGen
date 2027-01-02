@@ -75,6 +75,19 @@ namespace TiaPlcGen.Desktop.Views
             if (BtnRedo != null) BtnRedo.IsEnabled = _ws?.CanRedo == true;
         }
 
+        /// <summary>在保存/导出/生成博途或人机程序前强制提交 DataGrid 尚未失焦的单元格编辑，防止末尾编辑丢失</summary>
+        public void CommitPendingEdits()
+        {
+            try
+            {
+                GridUnifiedIo?.CommitEdit(DataGridEditingUnit.Cell, true);
+                GridUnifiedIo?.CommitEdit(DataGridEditingUnit.Row, true);
+                GridDeviceParams?.CommitEdit(DataGridEditingUnit.Cell, true);
+                GridDeviceParams?.CommitEdit(DataGridEditingUnit.Row, true);
+            }
+            catch { }
+        }
+
         private void BtnUndo_Click(object sender, RoutedEventArgs e) => _ws?.Undo();
         private void BtnRedo_Click(object sender, RoutedEventArgs e) => _ws?.Redo();
 

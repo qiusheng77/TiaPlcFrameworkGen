@@ -28,8 +28,8 @@ VERSION : 0.1
 NON_RETAIN
    VAR 
       Mode : Struct   // [固定偏移 0..5] 集中模式总控（统一影响全线手自动、启停、暂停、回原与一键复位）
-         cmdAuto : Bool;                // DBX0.0 集中切换自动模式
-         cmdManual : Bool := TRUE;      // DBX0.1 集中切换手动模式
+         cmdAuto : Bool;                // DBX0.0 集中切换自动模式 (单周期自复位脉冲)
+         cmdManual : Bool;              // DBX0.1 集中切换手动模式 (单周期自复位脉冲)
          cmdStart : Bool;               // DBX0.2 集中自动启动
          cmdStop : Bool;                // DBX0.3 集中停止
          cmdPause : Bool;               // DBX0.4 集中暂停保持
@@ -171,7 +171,6 @@ NON_RETAIN
 
             sb.AppendLine(@"   END_VAR
 BEGIN
-   Mode.cmdManual := TRUE;
    Mode.eStopOk := TRUE;
    Manual.allowAll := TRUE;
 END_DATA_BLOCK
@@ -355,6 +354,23 @@ BEGIN
       ""DB_CentralCtrl"".Mode.allRunning        := #tempAnyRun;
       ""DB_CentralCtrl"".Auto.allRunning        := #tempAnyRun;
    END_REGION
+
+   REGION 05_脉冲型总控指令单周期消费后自动清零 (彻底杜绝切换模式与停机死锁!)
+      ""DB_CentralCtrl"".Mode.cmdAuto           := FALSE;
+      ""DB_CentralCtrl"".Mode.cmdManual         := FALSE;
+      ""DB_CentralCtrl"".Mode.cmdStart          := FALSE;
+      ""DB_CentralCtrl"".Mode.cmdStop           := FALSE;
+      ""DB_CentralCtrl"".Mode.cmdResetAll       := FALSE;
+      ""DB_CentralCtrl"".Mode.cmdHomeAll        := FALSE;
+      ""DB_CentralCtrl"".Auto.cmdAllStart       := FALSE;
+      ""DB_CentralCtrl"".Auto.cmdAllStop        := FALSE;");
+            foreach (var sub in project.SubDevices)
+            {
+                string p = TiaFolderLayout.Prefix(sub);
+                sb.AppendLine($"      \"DB_CentralCtrl\".Auto.{p}.cmdStart := FALSE;");
+                sb.AppendLine($"      \"DB_CentralCtrl\".Auto.{p}.cmdStop := FALSE;");
+            }
+            sb.AppendLine(@"   END_REGION
 END_FUNCTION");
             return sb.ToString();
         }

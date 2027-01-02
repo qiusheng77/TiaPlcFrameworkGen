@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using Newtonsoft.Json;
 using TiaPlcGen.Core.Models;
 
 namespace TiaPlcGen.Core.Services
@@ -14,6 +16,46 @@ namespace TiaPlcGen.Core.Services
     /// </summary>
     public static class ExcelProjectIoService
     {
+        private const string MetadataSheetName = "工程配置元数据_勿删";
+
+        private class ExcelSolutionMetaPayload
+        {
+            public TiaVersion TargetTiaVersion { get; set; } = TiaVersion.V21;
+            public CodeGenMode GenerationMode { get; set; } = CodeGenMode.AllScl;
+            public List<ExcelPlcMetaItem> Plcs { get; set; } = new List<ExcelPlcMetaItem>();
+        }
+
+        private class ExcelPlcMetaItem
+        {
+            public string ProjectName { get; set; } = string.Empty;
+            public string CpuOrderNumber { get; set; } = string.Empty;
+            public TiaVersion TargetTiaVersion { get; set; } = TiaVersion.V21;
+            public CodeGenMode GenerationMode { get; set; } = CodeGenMode.AllScl;
+            public int HmiDbBaseNumber { get; set; } = 100;
+            public PlcCommSuiteConfig CommSuite { get; set; }
+            public HmiFrameworkConfig HmiFramework { get; set; }
+            public List<ExcelStationMetaItem> Stations { get; set; } = new List<ExcelStationMetaItem>();
+        }
+
+        private class ExcelStationMetaItem
+        {
+            public string CodePrefix { get; set; } = string.Empty;
+            public string Description { get; set; } = string.Empty;
+            public bool GenerateSequenceBlock { get; set; } = true;
+            public BlockLanguageMode StationBlockLanguage { get; set; } = BlockLanguageMode.Inherit;
+            public List<ExcelActuatorMetaItem> Actuators { get; set; } = new List<ExcelActuatorMetaItem>();
+        }
+
+        private class ExcelActuatorMetaItem
+        {
+            public string SymbolName { get; set; } = string.Empty;
+            public Dictionary<string, string> Parameters { get; set; } = new Dictionary<string, string>();
+            public bool UseEthernet { get; set; }
+            public bool UseRs485 { get; set; }
+            public ActuatorEthernetBinding Ethernet { get; set; }
+            public ActuatorRs485Binding Rs485 { get; set; }
+        }
+
         public static readonly string[] HeaderColumns =
         {
             "PLC名称",
@@ -100,10 +142,25 @@ namespace TiaPlcGen.Core.Services
                 }
             }
 
+            // Sheet 3: 工程配置无损元数据（保存 CPU 订货号、通讯套件、设备工艺参数、HMI 风格配置等，支持 Excel 双向编辑零损耗！）
+            var metaPayload = BuildMetadataPayload(solution);
+            string metaB64 = Convert.ToBase64String(Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(metaPayload)));
+            var metaRows = new List<List<string>>
+            {
+                new List<string> { "元数据分片索引", "TIA_Studio_Lossless_Metadata_Base64 (请勿手工修改此表)" }
+            };
+            const int chunkSize = 8000;
+            for (int offset = 0, idx = 0; offset < metaB64.Length; offset += chunkSize, idx++)
+            {
+                int len = Math.Min(chunkSize, metaB64.Length - offset);
+                metaRows.Add(new List<string> { idx.ToString(CultureInfo.InvariantCulture), metaB64.Substring(offset, len) });
+            }
+
             var sheets = new List<KeyValuePair<string, List<List<string>>>>
             {
                 new KeyValuePair<string, List<List<string>>>("整机架构与IO点表", mainRows),
-                new KeyValuePair<string, List<List<string>>>("标准功能块模板速查", tplRows)
+                new KeyValuePair<string, List<List<string>>>("标准功能块模板速查", tplRows),
+                new KeyValuePair<string, List<List<string>>>(MetadataSheetName, metaRows)
             };
 
             SimpleXlsxCodec.WriteWorkbook(outputPath, sheets);
@@ -247,10 +304,122 @@ namespace TiaPlcGen.Core.Services
             foreach (var plc in sol.Plcs)
                 QuickIoAllocator.NormalizeModuleSignalNames(plc, overwriteAllNames: false);
 
+            // 若工作簿包含「工程配置元数据_勿删」Sheet，无损还原 CPU 订货号、通讯协议配置、工艺参数与 HMI 配置！
+            bool restoredMeta = TryRestoreLosslessMetadata(filePath, sol);
+
             int totalSt = sol.Plcs.Sum(p => p.SubDevices.Count);
             int totalAct = sol.Plcs.Sum(p => p.SubDevices.Sum(s => s.Actuators.Count));
-            summary = $"已从点表导入 {sol.Plcs.Count} 台 PLC、{totalSt} 个工位、{totalAct} 台设备（解析 {rowImported} 行，含 {physMappedCount} 个已绑定物理地址点位）";
+            summary = $"已从点表导入 {sol.Plcs.Count} 台 PLC、{totalSt} 个工位、{totalAct} 台设备（解析 {rowImported} 行，含 {physMappedCount} 个已绑定物理地址点位{(restoredMeta ? "，已无损还原通讯/工艺/HMI 元数据" : "")}）";
             return sol;
+        }
+
+        private static ExcelSolutionMetaPayload BuildMetadataPayload(PlcSolutionConfig solution)
+        {
+            var payload = new ExcelSolutionMetaPayload
+            {
+                TargetTiaVersion = solution.TargetTiaVersion,
+                GenerationMode = solution.GenerationMode
+            };
+            foreach (var plc in solution.Plcs)
+            {
+                var pm = new ExcelPlcMetaItem
+                {
+                    ProjectName = plc.ProjectName,
+                    CpuOrderNumber = plc.CpuOrderNumber,
+                    TargetTiaVersion = plc.TargetTiaVersion,
+                    GenerationMode = plc.GenerationMode,
+                    HmiDbBaseNumber = plc.HmiDbBaseNumber,
+                    CommSuite = plc.CommSuite,
+                    HmiFramework = plc.HmiFramework
+                };
+                foreach (var st in plc.SubDevices)
+                {
+                    var sm = new ExcelStationMetaItem
+                    {
+                        CodePrefix = st.CodePrefix,
+                        Description = st.Description,
+                        GenerateSequenceBlock = st.GenerateSequenceBlock,
+                        StationBlockLanguage = st.StationBlockLanguage
+                    };
+                    foreach (var act in st.Actuators)
+                    {
+                        sm.Actuators.Add(new ExcelActuatorMetaItem
+                        {
+                            SymbolName = act.SymbolName,
+                            Parameters = act.Parameters != null ? new Dictionary<string, string>(act.Parameters) : new Dictionary<string, string>(),
+                            UseEthernet = act.UseEthernet,
+                            UseRs485 = act.UseRs485,
+                            Ethernet = act.Ethernet,
+                            Rs485 = act.Rs485
+                        });
+                    }
+                    pm.Stations.Add(sm);
+                }
+                payload.Plcs.Add(pm);
+            }
+            return payload;
+        }
+
+        private static bool TryRestoreLosslessMetadata(string filePath, PlcSolutionConfig sol)
+        {
+            try
+            {
+                var metaRows = SimpleXlsxCodec.ReadSheetRowsByName(filePath, MetadataSheetName);
+                if (metaRows == null || metaRows.Count <= 1) return false;
+
+                var sb = new StringBuilder();
+                for (int r = 1; r < metaRows.Count; r++)
+                {
+                    if (metaRows[r].Count > 1 && !string.IsNullOrEmpty(metaRows[r][1]))
+                        sb.Append(metaRows[r][1]);
+                }
+                if (sb.Length == 0) return false;
+
+                string json = Encoding.UTF8.GetString(Convert.FromBase64String(sb.ToString()));
+                var payload = JsonConvert.DeserializeObject<ExcelSolutionMetaPayload>(json);
+                if (payload == null) return false;
+
+                sol.TargetTiaVersion = payload.TargetTiaVersion;
+                sol.GenerationMode = payload.GenerationMode;
+
+                foreach (var plc in sol.Plcs)
+                {
+                    var pm = payload.Plcs?.FirstOrDefault(x => string.Equals(x.ProjectName, plc.ProjectName, StringComparison.OrdinalIgnoreCase));
+                    if (pm == null) continue;
+                    if (!string.IsNullOrWhiteSpace(pm.CpuOrderNumber)) plc.CpuOrderNumber = pm.CpuOrderNumber;
+                    plc.TargetTiaVersion = pm.TargetTiaVersion;
+                    plc.GenerationMode = pm.GenerationMode;
+                    if (pm.HmiDbBaseNumber > 0) plc.HmiDbBaseNumber = pm.HmiDbBaseNumber;
+                    if (pm.CommSuite != null) plc.CommSuite = pm.CommSuite;
+                    if (pm.HmiFramework != null) plc.HmiFramework = pm.HmiFramework;
+
+                    foreach (var st in plc.SubDevices)
+                    {
+                        var sm = pm.Stations?.FirstOrDefault(x => string.Equals(x.CodePrefix, st.CodePrefix, StringComparison.OrdinalIgnoreCase));
+                        if (sm == null) continue;
+                        if (!string.IsNullOrWhiteSpace(sm.Description)) st.Description = sm.Description;
+                        st.GenerateSequenceBlock = sm.GenerateSequenceBlock;
+                        st.StationBlockLanguage = sm.StationBlockLanguage;
+
+                        foreach (var act in st.Actuators)
+                        {
+                            var am = sm.Actuators?.FirstOrDefault(x => string.Equals(x.SymbolName, act.SymbolName, StringComparison.OrdinalIgnoreCase));
+                            if (am == null) continue;
+                            if (am.Parameters != null && am.Parameters.Count > 0)
+                                act.Parameters = new Dictionary<string, string>(am.Parameters);
+                            act.UseEthernet = am.UseEthernet;
+                            act.UseRs485 = am.UseRs485;
+                            if (am.Ethernet != null) act.Ethernet = am.Ethernet;
+                            if (am.Rs485 != null) act.Rs485 = am.Rs485;
+                        }
+                    }
+                }
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private static string InferSlotRole(

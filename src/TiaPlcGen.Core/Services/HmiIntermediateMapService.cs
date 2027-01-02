@@ -257,8 +257,8 @@ namespace TiaPlcGen.Core.Services
             AddBit("SYS14", "HMI_Sys_EStopOk", "系统总控", "PLC→HMI只读", "\"DB_CentralCtrl\".Mode.eStopOk", "\"DB_HMI_Bridge\".Sys.eStopOk", bridgeDb, 1, 6, "顶栏公共区", "全线系统", "安全回路", "急停安全回路正常");
             AddBit("SYS15", "HMI_Sys_CommHeart", "系统总控", "PLC→HMI只读", "\"DB_Sys\".sys.pulse1Hz", "\"DB_HMI_Bridge\".Sys.commHeartbeat", bridgeDb, 1, 7, "顶栏公共区", "全线系统", "通讯诊断", "PLC 1Hz 通讯心跳指示");
             AddWord("SYS_W0", "HMI_Sys_AlarmCount", "系统总控", "Int", "PLC→HMI只读", "\"DB_CentralCtrl\".Mode.activeAlarmCount", "\"DB_HMI_Bridge\".Sys.activeAlarmCount", bridgeDb, 2, "顶栏公共区", "全线系统", "报警统计", "当前活动报警总数");
-            AddWord("SYS_W1", "HMI_Sys_RecipeId", "保持配方", "Int", "HMI↔PLC双向", "\"DB_Param_Retain\".Header.currentRecipeId", "\"DB_HMI_Bridge\".Sys.currentRecipeId", bridgeDb, 4, "参数配方页", "全线系统", "配方管理", "当前生效产品配方号 (1..16)");
-            AddWord("SYS_W2", "HMI_Sys_GlobalSpeedPct", "保持配方", "Int", "HMI↔PLC双向", "\"DB_Param_Retain\".Header.globalSpeedPct", "\"DB_HMI_Bridge\".Sys.globalSpeedPct", bridgeDb, 6, "参数配方页", "全线系统", "速度倍率", "全线全局速度倍率 (10..100%)");
+            AddWord("SYS_W1", "HMI_Sys_RecipeId", "保持配方", "Int", "HMI↔PLC双向", "\"DB_Param_Retain\".Recipe.currentRecipeId", "\"DB_HMI_Bridge\".Sys.currentRecipeId", bridgeDb, 4, "参数配方页", "全线系统", "配方管理", "当前生效产品配方号 (1..16)");
+            AddWord("SYS_W2", "HMI_Sys_GlobalSpeedPct", "保持配方", "Int", "HMI↔PLC双向", "\"DB_Param_Retain\".Recipe.globalSpeedPct", "\"DB_HMI_Bridge\".Sys.globalSpeedPct", bridgeDb, 6, "参数配方页", "全线系统", "速度倍率", "全线全局速度倍率 (10..100%)");
             AddWord("SYS_W3", "HMI_Sys_MachineState", "系统总控", "Int", "PLC→HMI只读", "\"DB_CentralCtrl\".Mode", "\"DB_HMI_Bridge\".Sys.machineStateCode", bridgeDb, 8, "运行主页", "全线系统", "状态码", "设备运行状态码 (0待机/1回原/2运行/3暂停/4报警)");
             AddWord("SYS_D0", "HMI_Sys_ProdTotal", "系统总控", "DInt", "PLC→HMI只读", "\"DB_HMI_Bridge\".Sys.prodTotalCount", "\"DB_HMI_Bridge\".Sys.prodTotalCount", bridgeDb, 12, "运行主页", "全线系统", "产能统计", "累计生产总数");
             AddWord("SYS_D1", "HMI_Sys_ProdOk", "系统总控", "DInt", "PLC→HMI只读", "\"DB_HMI_Bridge\".Sys.prodOkCount", "\"DB_HMI_Bridge\".Sys.prodOkCount", bridgeDb, 16, "运行主页", "全线系统", "产能统计", "良品计数 (OK)");
@@ -373,7 +373,7 @@ namespace TiaPlcGen.Core.Services
                         string prefix = slot.SlotCode;
                         AddBit(prefix, $"HMI_{prefix}_CmdVacOn", "吸嘴槽位(NZ)", "HMI→PLC命令", $"{hmiSrc}.cmdManualWork", $"\"DB_HMI_Bridge\".NozzleSlots[{nzNo}].cmdToWork", bridgeDb, baseOff, 0, "气缸与吸嘴页", st.Name, act.Name, $"{act.Name} 手动吸气");
                         AddBit(prefix, $"HMI_{prefix}_CmdBlow", "吸嘴槽位(NZ)", "HMI→PLC命令", $"{hmiSrc}.cmdManualHome", $"\"DB_HMI_Bridge\".NozzleSlots[{nzNo}].cmdToHome", bridgeDb, baseOff, 1, "气缸与吸嘴页", st.Name, act.Name, $"{act.Name} 手动破真空吹气");
-                        AddBit(prefix, $"HMI_{prefix}_Shield", "吸嘴槽位(NZ)", "HMI↔PLC双向", $"{hmiSrc}.simEnable", $"\"DB_HMI_Bridge\".NozzleSlots[{nzNo}].shieldSensor", bridgeDb, baseOff, 2, "气缸与吸嘴页", st.Name, act.Name, $"{act.Name} 负压检测屏蔽");
+                        AddBit(prefix, $"HMI_{prefix}_Shield", "吸嘴槽位(NZ)", "HMI↔PLC双向", $"{hmiSrc}.bypassSensor", $"\"DB_HMI_Bridge\".NozzleSlots[{nzNo}].shieldSensor", bridgeDb, baseOff, 2, "气缸与吸嘴页", st.Name, act.Name, $"{act.Name} 负压检测屏蔽");
                         AddBit(prefix, $"HMI_{prefix}_VacOk", "吸嘴槽位(NZ)", "PLC→HMI只读", $"{hmiSrc}.atWork", $"\"DB_HMI_Bridge\".NozzleSlots[{nzNo}].atWork", bridgeDb, baseOff + 1, 1, "气缸与吸嘴页", st.Name, act.Name, $"{act.Name} 负压吸附到位状态");
                         AddBit(prefix, $"HMI_{prefix}_Error", "吸嘴槽位(NZ)", "PLC→HMI只读", $"{hmiSrc}.error", $"\"DB_HMI_Bridge\".NozzleSlots[{nzNo}].hasError", bridgeDb, baseOff + 1, 2, "气缸与吸嘴页", st.Name, act.Name, $"{act.Name} 吸附超时故障");
                         nzNo++;
@@ -387,7 +387,7 @@ namespace TiaPlcGen.Core.Services
                         string prefix = slot.SlotCode;
                         AddBit(prefix, $"HMI_{prefix}_CmdWork", "气缸槽位(CY)", "HMI→PLC命令", $"{hmiSrc}.cmdManualWork", $"\"DB_HMI_Bridge\".CylSlots[{cylNo}].cmdToWork", bridgeDb, baseOff, 0, $"气缸手动页{((cylNo - 1) / 8) + 1}", st.Name, act.Name, $"{act.Name} 手动动位/伸出");
                         AddBit(prefix, $"HMI_{prefix}_CmdHome", "气缸槽位(CY)", "HMI→PLC命令", $"{hmiSrc}.cmdManualHome", $"\"DB_HMI_Bridge\".CylSlots[{cylNo}].cmdToHome", bridgeDb, baseOff, 1, $"气缸手动页{((cylNo - 1) / 8) + 1}", st.Name, act.Name, $"{act.Name} 手动原位/缩回");
-                        AddBit(prefix, $"HMI_{prefix}_Shield", "气缸槽位(CY)", "HMI↔PLC双向", $"{hmiSrc}.simEnable", $"\"DB_HMI_Bridge\".CylSlots[{cylNo}].shieldSensor", bridgeDb, baseOff, 2, $"气缸手动页{((cylNo - 1) / 8) + 1}", st.Name, act.Name, $"{act.Name} 磁性开关屏蔽");
+                        AddBit(prefix, $"HMI_{prefix}_Shield", "气缸槽位(CY)", "HMI↔PLC双向", $"{hmiSrc}.bypassSensor", $"\"DB_HMI_Bridge\".CylSlots[{cylNo}].shieldSensor", bridgeDb, baseOff, 2, $"气缸手动页{((cylNo - 1) / 8) + 1}", st.Name, act.Name, $"{act.Name} 磁性开关屏蔽");
                         AddBit(prefix, $"HMI_{prefix}_AtHome", "气缸槽位(CY)", "PLC→HMI只读", $"{hmiSrc}.atHome", $"\"DB_HMI_Bridge\".CylSlots[{cylNo}].atHome", bridgeDb, baseOff + 1, 0, $"气缸手动页{((cylNo - 1) / 8) + 1}", st.Name, act.Name, $"{act.Name} 原位到位指示");
                         AddBit(prefix, $"HMI_{prefix}_AtWork", "气缸槽位(CY)", "PLC→HMI只读", $"{hmiSrc}.atWork", $"\"DB_HMI_Bridge\".CylSlots[{cylNo}].atWork", bridgeDb, baseOff + 1, 1, $"气缸手动页{((cylNo - 1) / 8) + 1}", st.Name, act.Name, $"{act.Name} 动位到位指示");
                         AddBit(prefix, $"HMI_{prefix}_Error", "气缸槽位(CY)", "PLC→HMI只读", $"{hmiSrc}.error", $"\"DB_HMI_Bridge\".CylSlots[{cylNo}].hasError", bridgeDb, baseOff + 1, 2, $"气缸手动页{((cylNo - 1) / 8) + 1}", st.Name, act.Name, $"{act.Name} 动作超时/冲突故障");
@@ -416,7 +416,14 @@ namespace TiaPlcGen.Core.Services
                         AddBit(prefix, $"HMI_{prefix}_Homed", "马达与轴槽位(M)", "PLC→HMI只读", hmiSrc, $"\"DB_HMI_Bridge\".AxisSlots[{axisNo}].homed", bridgeDb, baseOff + 1, 1, page, st.Name, act.Name, $"{act.Name} 原点建立完成");
                         AddBit(prefix, $"HMI_{prefix}_Error", "马达与轴槽位(M)", "PLC→HMI只读", hmiSrc, $"\"DB_HMI_Bridge\".AxisSlots[{axisNo}].hasError", bridgeDb, baseOff + 1, 4, page, st.Name, act.Name, $"{act.Name} 驱动/过载报警");
                         AddWord(prefix, $"HMI_{prefix}_ActPos", "马达与轴槽位(M)", "Real", "PLC→HMI只读", hmiSrc, $"\"DB_HMI_Bridge\".AxisSlots[{axisNo}].actPos", bridgeDb, baseOff + 8, page, st.Name, act.Name, $"{act.Name} 当前实时位置/频率");
+                        AddWord(prefix, $"HMI_{prefix}_ActVel", "马达与轴槽位(M)", "Real", "PLC→HMI只读", hmiSrc, $"\"DB_HMI_Bridge\".AxisSlots[{axisNo}].actVel", bridgeDb, baseOff + 12, page, st.Name, act.Name, $"{act.Name} 当前实际速度");
                         AddWord(prefix, $"HMI_{prefix}_TargetPos", "马达与轴槽位(M)", "Real", "HMI↔PLC双向", hmiSrc, $"\"DB_HMI_Bridge\".AxisSlots[{axisNo}].targetPos", bridgeDb, baseOff + 20, page, st.Name, act.Name, $"{act.Name} 目标位置/设定速度");
+                        if (isMotion)
+                        {
+                            AddWord(prefix, $"HMI_{prefix}_PointNo", "马达与轴槽位(M)", "Int", "HMI↔PLC双向", $"\"DB_Param_Retain\".{slot.StationPrefix}.{sym}.posTable", $"\"DB_HMI_Bridge\".AxisSlots[{axisNo}].selectedPointNo", bridgeDb, baseOff + 4, page, st.Name, act.Name, $"{act.Name} 当前示教点位号(1..16)");
+                            AddBit(prefix, $"HMI_{prefix}_CmdTeach", "马达与轴槽位(M)", "HMI→PLC命令", $"\"DB_Param_Retain\".{slot.StationPrefix}.{sym}.posTable", $"\"DB_HMI_Bridge\".AxisSlots[{axisNo}].cmdTeachPoint", bridgeDb, baseOff + 6, 0, page, st.Name, act.Name, $"{act.Name} 一键示教写入当前位置");
+                            AddWord(prefix, $"HMI_{prefix}_PointEditPos", "马达与轴槽位(M)", "Real", "PLC→HMI只读", $"\"DB_Param_Retain\".{slot.StationPrefix}.{sym}.posTable", $"\"DB_HMI_Bridge\".AxisSlots[{axisNo}].pointEditPos", bridgeDb, baseOff + 32, page, st.Name, act.Name, $"{act.Name} 当前选中点位已存坐标");
+                        }
                         axisNo++;
                     }
                 }

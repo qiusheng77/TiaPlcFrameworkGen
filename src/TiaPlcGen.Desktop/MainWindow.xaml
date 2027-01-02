@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:views="clr-namespace:TiaPlcGen.Desktop.Views"
-        Title="TIA Studio v0.4.0 · 西门子博途多 PLC 框架与人机面板 (HMI) 全栈联产台 | 技术支持-联系qiuqi19491001@gmail-齐"
+        Title="TIA Studio v0.5.0 · 西门子博途多 PLC 框架与零配置人机面板 (HMI) 全栈台 | 技术支持-联系qiuqi19491001@gmail-齐"
         Height="860" Width="1380" MinHeight="720" MinWidth="1160"
         WindowStartupLocation="CenterScreen" Background="{StaticResource CanvasBgBrush}"
         PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing"
@@ -34,7 +34,7 @@
                         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                             <TextBlock Text="TIA Studio" Foreground="White" FontSize="16" FontWeight="Bold" VerticalAlignment="Center"/>
                             <Border Background="#1E3A8A" CornerRadius="4" Padding="5,1" Margin="6,1,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v0.4.0" Foreground="#93C5FD" FontSize="10.5" FontWeight="SemiBold"/>
+                                <TextBlock Text="v0.5.0" Foreground="#93C5FD" FontSize="10.5" FontWeight="SemiBold"/>
                             </Border>
                         </StackPanel>
                         <TextBlock Text="S7-1200 多 PLC 框架台" Foreground="#64748B" FontSize="11.5"/>
@@ -99,11 +99,12 @@
                         </Grid>
 
                         <Button x:Name="BtnSidebarCreateTia" Content="生成博途项目 (.ap)" Style="{StaticResource PrimaryButton}" Padding="8,0" Height="34" Margin="0,0,0,6"
+                                ToolTip="独立生成西门子博途多 PLC 分层工程项目（自动导入物理变量表与开启 PUT/GET）"
                                 Click="BtnQuickCreateAndOpenTia_Click"/>
 
-                        <Button x:Name="BtnSidebarGenerateHmi" Content="生成人机面板框架" Style="{StaticResource SidebarGhostButton}" Padding="8,0" Height="31" Margin="0,0,0,6"
+                        <Button x:Name="BtnSidebarGenerateHmi" Content="生成人机面板程序" Style="{StaticResource SidebarGhostButton}" Padding="8,0" Height="31" Margin="0,0,0,6"
                                 Background="#0F766E" Foreground="White" BorderBrush="#14B8A6"
-                                ToolTip="独立一键生成全套人机面板框架（DB300中间变量桥接 + 威纶通26列报警/文字标签/宏 + FUXA JSON + HTML5 面板 + C# WPF 源码）"
+                                ToolTip="与博途框架生成解耦：独立一键输出零配置双击即用工控触屏程序 (.exe) + 威纶通26列报警/文字标签/宏 + DB300 桥接块"
                                 Click="BtnSidebarGenerateHmi_Click"/>
 
                         <Button Content="导出分层源码与HMI包" Style="{StaticResource SidebarGhostButton}" Padding="8,0" Height="31" Margin="0,0,0,9"

@@ -115,6 +115,30 @@ namespace TiaPlcGen.CommBridge
         }
 
         /// <summary>
+        /// 连续字节块高速批量读取（供 HMI 实时监控 250ms 单包轮询 DB300/DB100，大幅降低 PLC 通讯负荷）
+        /// </summary>
+        public OperateResult<byte[]> ReadRawBytes(string hslStartAddress, ushort length)
+        {
+            if (!IsConnected || _s7Client == null)
+                return new OperateResult<byte[]>("尚未连接 S7-1200 PLC。");
+            return _s7Client.Read(hslStartAddress, length);
+        }
+
+        public OperateResult WriteInt16(string hslAddress, short value)
+        {
+            if (!IsConnected || _s7Client == null)
+                return new OperateResult("尚未连接 S7-1200 PLC。");
+            return _s7Client.Write(hslAddress, value);
+        }
+
+        public OperateResult WriteFloat(string hslAddress, float value)
+        {
+            if (!IsConnected || _s7Client == null)
+                return new OperateResult("尚未连接 S7-1200 PLC。");
+            return _s7Client.Write(hslAddress, value);
+        }
+
+        /// <summary>
         /// 使用 HslCommunication 快速预测试网口 Modbus TCP 从站寄存器连通性
         /// </summary>
         public static OperateResult<short[]> TestModbusTcpRead(string ip, int port, byte station, string startAddr, ushort length)

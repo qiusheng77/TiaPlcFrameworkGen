@@ -289,6 +289,45 @@ namespace TiaPlcGen.Core.Services
                 }
             }
 
+            // 校验 DB_HMI_Bridge [DB300] 与 DB_CentralCtrl [DB100] 固定槽位容量，超限时主动给出清晰预警避免静默截断！
+            if (project.TotalDiCount > HmiIntermediateMapService.MaxDiSlots)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    IsError = false,
+                    Location = "HMI桥接容量",
+                    Message = $"当前 DI 总点数为 {project.TotalDiCount}，超过 DB_HMI_Bridge [DB300] 预留上限 {HmiIntermediateMapService.MaxDiSlots} 路，超出部分不会自动映射至 HMI IO 监控矩阵。"
+                });
+            }
+            if (project.TotalDoCount > HmiIntermediateMapService.MaxDoSlots)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    IsError = false,
+                    Location = "HMI桥接容量",
+                    Message = $"当前 DO 总点数为 {project.TotalDoCount}，超过 DB_HMI_Bridge [DB300] 预留上限 {HmiIntermediateMapService.MaxDoSlots} 路，超出部分不会自动映射至 HMI IO 监控矩阵。"
+                });
+            }
+            if (project.TotalAiCount > HmiIntermediateMapService.MaxAiSlots || project.TotalAoCount > HmiIntermediateMapService.MaxAoSlots)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    IsError = false,
+                    Location = "HMI桥接容量",
+                    Message = $"当前模拟量点数 (AI:{project.TotalAiCount}, AO:{project.TotalAoCount}) 超过 DB_HMI_Bridge 预留上限 ({HmiIntermediateMapService.MaxAiSlots}路)，建议拆分为多台 PLC 站点。"
+                });
+            }
+            int totalActuators = project.SubDevices.Sum(s => s.Actuators.Count);
+            if (totalActuators > 80)
+            {
+                issues.Add(new ValidationIssue
+                {
+                    IsError = false,
+                    Location = "集中报警容量",
+                    Message = $"当前单台 PLC 执行器总数达 {totalActuators} 台，精细报警位可能接近 DB_CentralCtrl [DB100] 的 256 位上限（可考虑按产线分段拆分为多台 PLC）。"
+                });
+            }
+
             return issues;
         }
 

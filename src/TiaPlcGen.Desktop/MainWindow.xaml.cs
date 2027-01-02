@@ -238,6 +238,7 @@ namespace TiaPlcGen.Desktop
         private void BtnSaveProject_Click(object sender, RoutedEventArgs e)
         {
             if (!_ws.HasActiveProject) return;
+            ViewModeling?.CommitPendingEdits();
             if (!string.IsNullOrWhiteSpace(_ws.Settings.LastConfigFilePath))
             {
                 string dir = Path.GetDirectoryName(_ws.Settings.LastConfigFilePath);
@@ -269,6 +270,7 @@ namespace TiaPlcGen.Desktop
         private void BtnQuickCreateAndOpenTia_Click(object sender, RoutedEventArgs e)
         {
             if (!_ws.HasActiveProject) return;
+            ViewModeling?.CommitPendingEdits();
             if (!TiaEnvironmentDetector.IsCurrentUserInOpennessGroup())
             {
                 NavToolbox.IsChecked = true;
@@ -290,6 +292,7 @@ namespace TiaPlcGen.Desktop
         private void BtnSidebarGenerateHmi_Click(object sender, RoutedEventArgs e)
         {
             if (!_ws.HasActiveProject) return;
+            ViewModeling?.CommitPendingEdits();
             NavHmiStudio.IsChecked = true;
             ViewHmiStudio.RefreshOnActivated();
             ViewHmiStudio.TriggerGenerateHmiFramework();
@@ -298,6 +301,7 @@ namespace TiaPlcGen.Desktop
         private void BtnExportBundle_Click(object sender, RoutedEventArgs e)
         {
             if (!_ws.HasActiveProject) return;
+            ViewModeling?.CommitPendingEdits();
             foreach (var plc in _ws.Solution.Plcs)
                 QuickIoAllocator.NormalizeModuleSignalNames(plc, overwriteAllNames: false);
 

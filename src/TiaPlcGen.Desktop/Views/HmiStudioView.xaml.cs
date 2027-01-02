@@ -9,6 +9,8 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Shapes;
+using System.Windows.Threading;
+using Newtonsoft.Json;
 using Path = System.IO.Path;
 using TiaPlcGen.Core.Generators;
 using TiaPlcGen.Core.Generators.Hmi;
@@ -50,6 +52,7 @@ namespace TiaPlcGen.Desktop.Views
         private bool _simPaused;
         private bool _simHomed;
         private bool _s7LiveMode;
+        private DispatcherTimer _livePollTimer;
         private int _simTotalCount = 1280;
         private int _simOkCount = 1269;
         private int _simRecipeId = 1;
@@ -71,6 +74,9 @@ namespace TiaPlcGen.Desktop.Views
                 new HmiResolutionOption { Value = HmiResolutionPreset.Res1280x800, DisplayName = "1280×800" },
                 new HmiResolutionOption { Value = HmiResolutionPreset.Res1920x1080, DisplayName = "1920×1080" }
             };
+            _livePollTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
+            _livePollTimer.Tick += LivePollTimer_Tick;
+            Unloaded += (s, e) => _livePollTimer?.Stop();
         }
 
         public void Initialize(WorkspaceController workspace)
@@ -552,26 +558,69 @@ namespace TiaPlcGen.Desktop.Views
                 _ws.NotifySettingsChanged();
             }
 
-            string outDir = Path.Combine(baseDir, $"HMI_Framework_{TiaFolderLayout.SafeFolder(plc.ProjectName)}_{plc.HmiFramework.TemplateStyle}");
+            string outDir = Path.Combine(baseDir, $"HMI_Program_{TiaFolderLayout.SafeFolder(plc.ProjectName)}_{plc.HmiFramework.TemplateStyle}");
             var res = HmiFrameworkBundleService.ExportHmiFrameworkBundle(plc, _ws.TemplateRepo.GetTemplateDictionary(), outDir);
-            _ws.ReportStatus($"已生成 [{plc.ProjectName}] 人机面板全套框架（{res.IntermediateTagCount} 条中间变量）至 {outDir}");
+            _ws.ReportStatus($"已独立生成 [{plc.ProjectName}] 人机面板程序与全套框架（{res.IntermediateTagCount} 条中间变量）至 {outDir}");
 
             string emtpNote = !string.IsNullOrEmpty(res.Weintek.CopiedEmtpPath)
-                ? $"\n• 已自动随包拷贝本地母版：{Path.GetFileName(res.Weintek.CopiedEmtpPath)}"
+                ? $"\n• 已随包拷贝本地母版：{Path.GetFileName(res.Weintek.CopiedEmtpPath)}"
                 : string.Empty;
+            string exeNote = res.HasExecutableRuntime
+                ? $"• 01_可直接运行_工控触屏程序：已打包 TiaPlcGen.HmiRuntime.exe + hmi_project.json（双击零配置即用！）\n"
+                : $"• 01_可直接运行_工控触屏程序：已生成 hmi_project.json（请确认已编译 TiaPlcGen.HmiRuntime.exe）\n";
 
-            if (MessageBox.Show(Window.GetWindow(this),
-                $"人机面板框架全套工程包已生成完成（全量走 DB{TiaFolderLayout.HmiBridgeDbNumber(plc)} 中间变量隔离，零物理 IO 直连）！\n\n" +
-                $"• 00_PLC_Bridge：DB_HMI_Bridge [DB{TiaFolderLayout.HmiBridgeDbNumber(plc)}] + FC_HMI_BridgeSync + {res.IntermediateTagCount} 条中间变量核对表\n" +
-                $"• 01_Weintek_EBPro：{res.Weintek.TagCount} 个地址标签 + {res.Weintek.LabelCount} 个文字标签 + {res.Weintek.AlarmCount} 条 26 列原生报警 + 宏指令{emtpNote}\n" +
-                $"• 02_FUXA_WebSCADA：MIT 开源 FUXA Web HMI 可导入工程 JSON\n" +
-                $"• 03_HTML5_Panel：独立可交互 HTML5 触屏面板效果图\n" +
-                $"• 04_CSharp_WpfHmi：独立 C# WPF 工控机触屏源码\n\n" +
-                $"输出目录:\n{outDir}\n\n是否立即打开输出文件夹？",
-                "人机面板框架生成成功", MessageBoxButton.YesNo, MessageBoxImage.Information) == MessageBoxResult.Yes)
+            var choice = MessageBox.Show(Window.GetWindow(this),
+                $"独立人机面板程序包已生成完成（与博途 PLC 生成解耦，全量走 DB{TiaFolderLayout.HmiBridgeDbNumber(plc)} 中间变量隔离）！\n\n" +
+                exeNote +
+                $"• 02_威纶通_EasyBuilderPro导入包：{res.Weintek.TagCount} 个地址标签 + {res.Weintek.LabelCount} 个文字标签 + {res.Weintek.AlarmCount} 条 26 列原生报警 + 宏指令{emtpNote}\n" +
+                $"• 03_PLC桥接块与中间变量总表：DB_HMI_Bridge [DB{TiaFolderLayout.HmiBridgeDbNumber(plc)}] + FC_HMI_BridgeSync + {res.IntermediateTagCount} 条映射表\n" +
+                $"• 04_扩展Web与FUXA导出：单文件 HTML5 触屏 + FUXA JSON + C# 源码参考\n\n" +
+                $"输出目录:\n{outDir}\n\n" +
+                (res.HasExecutableRuntime ? "点击「是」立即试运行独立工控触屏 (.exe)，点击「否」打开输出文件夹。" : "是否立即打开输出文件夹？"),
+                "人机面板程序生成成功",
+                res.HasExecutableRuntime ? MessageBoxButton.YesNoCancel : MessageBoxButton.YesNo,
+                MessageBoxImage.Information);
+
+            if (res.HasExecutableRuntime)
+            {
+                if (choice == MessageBoxResult.Yes)
+                {
+                    Process.Start(new ProcessStartInfo(res.RuntimeExePath, $"\"{res.RuntimeManifestPath}\"")
+                    {
+                        WorkingDirectory = res.RuntimeAppDir,
+                        UseShellExecute = true
+                    });
+                }
+                else if (choice == MessageBoxResult.No)
+                {
+                    Process.Start("explorer.exe", outDir);
+                }
+            }
+            else if (choice == MessageBoxResult.Yes)
             {
                 Process.Start("explorer.exe", outDir);
             }
+        }
+
+        private void BtnLaunchStandaloneHmi_Click(object sender, RoutedEventArgs e)
+        {
+            if (_ws?.CurrentPlc == null) return;
+            string runtimeSrc = HmiFrameworkBundleService.LocateRuntimeSourceDirectory();
+            string exePath = string.IsNullOrEmpty(runtimeSrc) ? string.Empty : Path.Combine(runtimeSrc, "TiaPlcGen.HmiRuntime.exe");
+            if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath))
+            {
+                MessageBox.Show(Window.GetWindow(this), "未找到已编译的 TiaPlcGen.HmiRuntime.exe，请先生成完整工程包或重新编译解决方案。", "未检测到独立触屏程序", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+            var model = HmiRuntimeProjectBuilder.Build(_ws.CurrentPlc, _ws.TemplateRepo.GetTemplateDictionary(), _currentMap);
+            string tempJson = Path.Combine(Path.GetTempPath(), $"TiaStudio_HmiPreview_{TiaFolderLayout.SafeFolder(_ws.CurrentPlc.ProjectName)}.json");
+            File.WriteAllText(tempJson, JsonConvert.SerializeObject(model, Formatting.Indented), new UTF8Encoding(false));
+            Process.Start(new ProcessStartInfo(exePath, $"\"{tempJson}\"")
+            {
+                WorkingDirectory = runtimeSrc,
+                UseShellExecute = true
+            });
+            _ws.ReportStatus($"已启动独立可运行工控触屏程序：{Path.GetFileName(exePath)}");
         }
 
         private void BtnOpenHtml5Preview_Click(object sender, RoutedEventArgs e)
@@ -712,13 +761,15 @@ namespace TiaPlcGen.Desktop.Views
                     return;
                 }
                 _s7LiveMode = true;
-                LblSimModeStatus.Text = $"● 已直连 S7-1200 ({_ws.CurrentPlc.PlcIpAddress}) · 读写 DB{_currentMap?.BridgeDbNumber ?? 300}";
+                _livePollTimer.Start();
+                LblSimModeStatus.Text = $"● 已直连 S7-1200 ({_ws.CurrentPlc.PlcIpAddress}) · 250ms 实时轮询 DB{_currentMap?.BridgeDbNumber ?? 300}";
                 LblSimModeStatus.Foreground = BrushOf("#15803D");
                 BdgSimMode.Background = BrushOf("#DCFCE7");
                 BtnToggleS7Live.Content = "切回离线仿真模式";
             }
             else
             {
+                _livePollTimer.Stop();
                 _ws.OnlineService.Disconnect();
                 _s7LiveMode = false;
                 LblSimModeStatus.Text = "● 离线交互仿真模式（可点击下方按钮体验画面联动）";
@@ -726,6 +777,65 @@ namespace TiaPlcGen.Desktop.Views
                 BdgSimMode.Background = BrushOf("#EFF6FF");
                 BtnToggleS7Live.Content = "切换直连 S7-1200 实操";
             }
+        }
+
+        private void LivePollTimer_Tick(object sender, EventArgs e)
+        {
+            if (!_s7LiveMode || _ws == null || _currentMap == null || Visibility != Visibility.Visible) return;
+            int dbB = _currentMap.BridgeDbNumber;
+            int dbC = _currentMap.CentralDbNumber;
+
+            var rHead = _ws.OnlineService.ReadRawBytes($"DB{dbB}.0", 128);
+            if (!rHead.IsSuccess || rHead.Content == null || rHead.Content.Length < 128)
+            {
+                LblSimModeStatus.Text = $"● S7 轮询中断 ({_ws.CurrentPlc?.PlcIpAddress}): {rHead.Message}";
+                LblSimModeStatus.Foreground = BrushOf("#DC2626");
+                BdgSimMode.Background = BrushOf("#FEE2E2");
+                return;
+            }
+
+            byte[] b = rHead.Content;
+            _simPaused = (b[0] & (1 << 4)) != 0;
+            _simAuto = (b[1] & (1 << 0)) != 0;
+            _simHomed = (b[1] & (1 << 3)) != 0;
+            _simRunning = (b[1] & (1 << 5)) != 0;
+            _simRecipeId = (short)((b[4] << 8) | b[5]);
+            _simSpeedPct = (short)((b[6] << 8) | b[7]);
+            _simTotalCount = (b[12] << 24) | (b[13] << 16) | (b[14] << 8) | b[15];
+            _simOkCount = (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19];
+
+            foreach (var di in _currentMap.DiBindings)
+                _simIoStates[di.SlotCode] = (b[64 + di.SlotIndex / 8] & (1 << (di.SlotIndex % 8))) != 0;
+            foreach (var dq in _currentMap.DoBindings)
+                _simIoStates[dq.SlotCode] = (b[96 + dq.SlotIndex / 8] & (1 << (dq.SlotIndex % 8))) != 0;
+
+            var rAlm = _ws.OnlineService.ReadRawBytes($"DB{dbC}.{AlarmCatalogService.AlarmWordsStartByteOffset}", 32);
+            if (rAlm.IsSuccess && rAlm.Content != null && rAlm.Content.Length >= 32)
+            {
+                _simActiveAlarms.Clear();
+                foreach (var alm in _currentMap.AlarmCatalog)
+                {
+                    int off = alm.S7ByteOffset - AlarmCatalogService.AlarmWordsStartByteOffset;
+                    if (off >= 0 && off < rAlm.Content.Length && (rAlm.Content[off] & (1 << alm.S7BitOffset)) != 0)
+                        _simActiveAlarms.Add(alm.AlarmCode);
+                }
+            }
+
+            if (_currentMap.CylSlots.Count > 0)
+            {
+                int maxIdx = _currentMap.CylSlots.Max(c => c.SlotIndex);
+                var rCyl = _ws.OnlineService.ReadRawBytes($"DB{dbB}.{HmiIntermediateMapService.OffsetCylSlots}", (ushort)(maxIdx * 12));
+                if (rCyl.IsSuccess && rCyl.Content != null)
+                {
+                    foreach (var c in _currentMap.CylSlots)
+                    {
+                        int off = (c.SlotIndex - 1) * 12 + 1;
+                        if (off < rCyl.Content.Length) _simCylWork[c.SlotCode] = (rCyl.Content[off] & (1 << 1)) != 0;
+                    }
+                }
+            }
+
+            RenderLiveHmiBezel();
         }
 
         private void SendS7BitIfLive(string hslAddr, bool value)

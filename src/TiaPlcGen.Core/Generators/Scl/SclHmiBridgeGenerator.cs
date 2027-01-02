@@ -158,6 +158,9 @@ END_DATA_BLOCK
             sb.AppendLine(@"FUNCTION ""FC_HMI_BridgeSync"" : Void
 { S7_Optimized_Access := 'TRUE' }
 VERSION : 0.1
+   VAR_TEMP
+      tempPtIdx : Int;
+   END_VAR
 BEGIN
    // =============================================================================
    // 1. 系统总控中间区双向桥接 (DB_HMI_Bridge.Sys <-> DB_CentralCtrl / DB_Param_Retain)
@@ -213,10 +216,10 @@ BEGIN
 
    // 配方号与全局速度倍率双向同步至断电保持块 DB_Param_Retain [DB150]
    IF ""DB_HMI_Bridge"".Sys.currentRecipeId >= 1 AND ""DB_HMI_Bridge"".Sys.currentRecipeId <= 16 THEN
-      ""DB_Param_Retain"".Header.currentRecipeId := ""DB_HMI_Bridge"".Sys.currentRecipeId;
+      ""DB_Param_Retain"".Recipe.currentRecipeId := ""DB_HMI_Bridge"".Sys.currentRecipeId;
    END_IF;
    IF ""DB_HMI_Bridge"".Sys.globalSpeedPct >= 10 AND ""DB_HMI_Bridge"".Sys.globalSpeedPct <= 100 THEN
-      ""DB_Param_Retain"".Header.globalSpeedPct := ""DB_HMI_Bridge"".Sys.globalSpeedPct;
+      ""DB_Param_Retain"".Recipe.globalSpeedPct := ""DB_HMI_Bridge"".Sys.globalSpeedPct;
    END_IF;
 ");
 
@@ -245,11 +248,14 @@ BEGIN
                     sb.AppendLine($"   // [{c.SlotCode}] {c.Station.Name} - {c.Actuator.Name}");
                     sb.AppendLine($"   IF \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].cmdToWork THEN {c.HmiDbPath}.cmdManualWork := TRUE; \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].cmdToWork := FALSE; END_IF;");
                     sb.AppendLine($"   IF \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].cmdToHome THEN {c.HmiDbPath}.cmdManualHome := TRUE; \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].cmdToHome := FALSE; END_IF;");
-                    sb.AppendLine($"   {c.HmiDbPath}.simEnable := \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].shieldSensor;");
+                    sb.AppendLine($"   {c.HmiDbPath}.bypassSensor := \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].shieldSensor;");
                     sb.AppendLine($"   \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].atHome := {c.HmiDbPath}.atHome;");
                     sb.AppendLine($"   \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].atWork := {c.HmiDbPath}.atWork;");
                     sb.AppendLine($"   \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].hasError := {c.HmiDbPath}.error;");
+                    sb.AppendLine($"   \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].outToWork := {c.HmiDbPath}.outWorkState;");
+                    sb.AppendLine($"   \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].outToHome := {c.HmiDbPath}.outHomeState;");
                     sb.AppendLine($"   \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].errorCode := {c.HmiDbPath}.errorCode;");
+                    sb.AppendLine($"   \"DB_HMI_Bridge\".CylSlots[{c.SlotIndex}].timeoutSec := {c.HmiDbPath}.timeoutSec;");
                 }
                 sb.AppendLine();
             }
@@ -265,54 +271,128 @@ BEGIN
                     sb.AppendLine($"   // [{n.SlotCode}] {n.Station.Name} - {n.Actuator.Name}");
                     sb.AppendLine($"   IF \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].cmdToWork THEN {n.HmiDbPath}.cmdManualWork := TRUE; \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].cmdToWork := FALSE; END_IF;");
                     sb.AppendLine($"   IF \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].cmdToHome THEN {n.HmiDbPath}.cmdManualHome := TRUE; \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].cmdToHome := FALSE; END_IF;");
-                    sb.AppendLine($"   {n.HmiDbPath}.simEnable := \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].shieldSensor;");
+                    sb.AppendLine($"   {n.HmiDbPath}.bypassSensor := \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].shieldSensor;");
                     sb.AppendLine($"   \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].atHome := {n.HmiDbPath}.atHome;");
                     sb.AppendLine($"   \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].atWork := {n.HmiDbPath}.atWork;");
                     sb.AppendLine($"   \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].hasError := {n.HmiDbPath}.error;");
+                    sb.AppendLine($"   \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].outToWork := {n.HmiDbPath}.outWorkState;");
+                    sb.AppendLine($"   \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].outToHome := {n.HmiDbPath}.outHomeState;");
                     sb.AppendLine($"   \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].errorCode := {n.HmiDbPath}.errorCode;");
+                    sb.AppendLine($"   \"DB_HMI_Bridge\".NozzleSlots[{n.SlotIndex}].timeoutSec := {n.HmiDbPath}.timeoutSec;");
                 }
                 sb.AppendLine();
             }
 
-            // ---- 5. 马达/伺服轴槽位 M01..M32 双向桥接 ----
+            // ---- 5. 马达/伺服轴槽位 M01..M32 双向桥接 (严格对齐真实 UDT 成员 + 16点位在线示教回读!) ----
             if (map.AxisSlots.Count > 0)
             {
                 sb.AppendLine("   // =============================================================================");
-                sb.AppendLine("   // 5. 马达/变频/伺服轴固定槽位双向桥接 (DB_HMI_Bridge.AxisSlots[k] <-> DB_HMI_StXX)");
+                sb.AppendLine("   // 5. 马达/变频/伺服轴固定槽位双向桥接 (DB_HMI_Bridge.AxisSlots[k] <-> DB_HMI_StXX / DB_Param_Retain)");
                 sb.AppendLine("   // =============================================================================");
                 foreach (var a in map.AxisSlots)
                 {
                     string udt = (a.Template?.UdtName ?? string.Empty).Trim('"');
+                    string stP = a.StationPrefix;
+                    string sym = QuickIoAllocator.SanitizeIdentifier(a.Actuator.SymbolName);
+                    string slotRef = $"\"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}]";
+
                     sb.AppendLine($"   // [{a.SlotCode}] {a.Station.Name} - {a.Actuator.Name} ({udt})");
                     if (udt.Equals("typeMotorCtrl", StringComparison.OrdinalIgnoreCase))
                     {
-                        sb.AppendLine($"   IF \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdJogFwd THEN {a.HmiDbPath}.cmdManualFwd := TRUE; \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdJogFwd := FALSE; END_IF;");
-                        sb.AppendLine($"   IF \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdJogRev THEN {a.HmiDbPath}.cmdManualRev := TRUE; \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdJogRev := FALSE; END_IF;");
-                        sb.AppendLine($"   IF \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdStop THEN {a.HmiDbPath}.cmdManualFwd := FALSE; {a.HmiDbPath}.cmdManualRev := FALSE; \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdStop := FALSE; END_IF;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].enabled := {a.HmiDbPath}.running;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].hasError := {a.HmiDbPath}.error;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].errorCode := {a.HmiDbPath}.errorCode;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].actPos := INT_TO_REAL({a.HmiDbPath}.actSpeed);");
+                        sb.AppendLine($"   IF {slotRef}.cmdEnable THEN {a.HmiDbPath}.cmdManualStart := TRUE; {a.HmiDbPath}.cmdManualStop := FALSE; {slotRef}.cmdEnable := FALSE; END_IF;");
+                        sb.AppendLine($"   IF {slotRef}.cmdStop THEN {a.HmiDbPath}.cmdManualStop := TRUE; {a.HmiDbPath}.cmdManualStart := FALSE; {slotRef}.cmdStop := FALSE; END_IF;");
+                        sb.AppendLine($"   IF {slotRef}.cmdReset THEN \"DB_CentralCtrl\".Mode.cmdResetAll := TRUE; {slotRef}.cmdReset := FALSE; END_IF;");
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdManualJogFwd := {slotRef}.cmdJogFwd;");
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdManualJogRev := {slotRef}.cmdJogRev;");
+                        sb.AppendLine($"   {slotRef}.enabled := {a.HmiDbPath}.isRunning;");
+                        sb.AppendLine($"   {slotRef}.busy := {a.HmiDbPath}.isRunning;");
+                        sb.AppendLine($"   {slotRef}.limitPos := {a.HmiDbPath}.atFwdLimit;");
+                        sb.AppendLine($"   {slotRef}.limitNeg := {a.HmiDbPath}.atRevLimit;");
+                        sb.AppendLine($"   {slotRef}.hasError := {a.HmiDbPath}.error;");
+                        sb.AppendLine($"   {slotRef}.errorCode := {a.HmiDbPath}.errorCode;");
+                        sb.AppendLine($"   {slotRef}.actPos := {a.HmiDbPath}.actSpeedReal;");
+                        sb.AppendLine($"   {slotRef}.actVel := {a.HmiDbPath}.actSpeedReal;");
                     }
-                    else if (udt.Equals("typeServoAxisCtrl", StringComparison.OrdinalIgnoreCase) ||
-                             udt.Equals("typeMotionTelCtrl", StringComparison.OrdinalIgnoreCase))
+                    else if (udt.Equals("typeMotionTelCtrl", StringComparison.OrdinalIgnoreCase))
                     {
-                        sb.AppendLine($"   {a.HmiDbPath}.cmdEnable := \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdEnable;");
-                        sb.AppendLine($"   IF \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdHome THEN {a.HmiDbPath}.cmdHome := TRUE; \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdHome := FALSE; END_IF;");
-                        sb.AppendLine($"   {a.HmiDbPath}.cmdJogPos := \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdJogFwd;");
-                        sb.AppendLine($"   {a.HmiDbPath}.cmdJogNeg := \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdJogRev;");
-                        sb.AppendLine($"   IF \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdMoveAbs THEN {a.HmiDbPath}.targetPos := \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].targetPos; {a.HmiDbPath}.cmdMoveAbs := TRUE; \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].cmdMoveAbs := FALSE; END_IF;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].enabled := {a.HmiDbPath}.enabled;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].homed := {a.HmiDbPath}.homed;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].inPos := {a.HmiDbPath}.inPos;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].hasError := {a.HmiDbPath}.error;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].errorCode := {a.HmiDbPath}.errorCode;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].actPos := {a.HmiDbPath}.actPos;");
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdPowerOn := {slotRef}.cmdEnable;");
+                        sb.AppendLine($"   IF {slotRef}.cmdHome THEN {a.HmiDbPath}.cmdHome := TRUE; {slotRef}.cmdHome := FALSE; END_IF;");
+                        sb.AppendLine($"   IF {slotRef}.cmdStop THEN {a.HmiDbPath}.cmdStop := TRUE; {slotRef}.cmdStop := FALSE; END_IF;");
+                        sb.AppendLine($"   IF {slotRef}.cmdReset THEN \"DB_CentralCtrl\".Mode.cmdResetAll := TRUE; {slotRef}.cmdReset := FALSE; END_IF;");
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdJogFwd := {slotRef}.cmdJogFwd;");
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdJogRev := {slotRef}.cmdJogRev;");
+                        sb.AppendLine($"   IF {slotRef}.cmdMoveAbs THEN {a.HmiDbPath}.targetPos := {slotRef}.targetPos; IF {slotRef}.targetVel > 0.0 THEN {a.HmiDbPath}.targetVel := {slotRef}.targetVel; END_IF; {a.HmiDbPath}.cmdMoveAbs := TRUE; {slotRef}.cmdMoveAbs := FALSE; END_IF;");
+                        sb.AppendLine($"   {slotRef}.enabled := {a.HmiDbPath}.isEnabled;");
+                        sb.AppendLine($"   {slotRef}.homed := {a.HmiDbPath}.isHomed;");
+                        sb.AppendLine($"   {slotRef}.busy := {a.HmiDbPath}.isBusy;");
+                        sb.AppendLine($"   {slotRef}.inPos := {a.HmiDbPath}.inPosition;");
+                        sb.AppendLine($"   {slotRef}.hasError := {a.HmiDbPath}.error;");
+                        sb.AppendLine($"   {slotRef}.errorCode := {a.HmiDbPath}.errorCode;");
+                        sb.AppendLine($"   {slotRef}.actPos := {a.HmiDbPath}.actPos;");
+                        sb.AppendLine($"   {slotRef}.actVel := {a.HmiDbPath}.actVel;");
+                        sb.AppendLine($"   {slotRef}.actTorque := {a.HmiDbPath}.actTorqueOrCur;");
+                        sb.AppendLine($"   // 在线 1..16 点位示教写入与实时回读 (联动断电保持块 DB_Param_Retain)");
+                        sb.AppendLine($"   #tempPtIdx := {slotRef}.selectedPointNo;");
+                        sb.AppendLine("   IF #tempPtIdx >= 1 AND #tempPtIdx <= 16 THEN");
+                        sb.AppendLine($"      IF {slotRef}.cmdTeachPoint THEN");
+                        sb.AppendLine($"         \"DB_Param_Retain\".{stP}.{sym}.posTable[#tempPtIdx] := {a.HmiDbPath}.actPos;");
+                        sb.AppendLine($"         {slotRef}.pointEditPos := {a.HmiDbPath}.actPos;");
+                        sb.AppendLine($"         {slotRef}.cmdTeachPoint := FALSE;");
+                        sb.AppendLine("      ELSE");
+                        sb.AppendLine($"         {slotRef}.pointEditPos := \"DB_Param_Retain\".{stP}.{sym}.posTable[#tempPtIdx];");
+                        sb.AppendLine("      END_IF;");
+                        sb.AppendLine("   END_IF;");
+                    }
+                    else if (udt.Equals("typeServoAxisCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdPowerOn := {slotRef}.cmdEnable;");
+                        sb.AppendLine($"   IF {slotRef}.cmdHome THEN {a.HmiDbPath}.cmdHome := TRUE; {slotRef}.cmdHome := FALSE; END_IF;");
+                        sb.AppendLine($"   IF {slotRef}.cmdStop THEN {a.HmiDbPath}.cmdStopHalt := TRUE; {slotRef}.cmdStop := FALSE; END_IF;");
+                        sb.AppendLine($"   IF {slotRef}.cmdReset THEN \"DB_CentralCtrl\".Mode.cmdResetAll := TRUE; {slotRef}.cmdReset := FALSE; END_IF;");
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdJogFwd := {slotRef}.cmdJogFwd;");
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdJogRev := {slotRef}.cmdJogRev;");
+                        sb.AppendLine($"   IF {slotRef}.cmdMoveAbs THEN {a.HmiDbPath}.targetPos := {slotRef}.targetPos; IF {slotRef}.targetVel > 0.0 THEN {a.HmiDbPath}.targetVel := {slotRef}.targetVel; END_IF; {a.HmiDbPath}.cmdMoveAbs := TRUE; {slotRef}.cmdMoveAbs := FALSE; END_IF;");
+                        sb.AppendLine($"   {slotRef}.enabled := {a.HmiDbPath}.isEnabled;");
+                        sb.AppendLine($"   {slotRef}.homed := {a.HmiDbPath}.isHomed;");
+                        sb.AppendLine($"   {slotRef}.busy := {a.HmiDbPath}.isMoving;");
+                        sb.AppendLine($"   {slotRef}.inPos := {a.HmiDbPath}.inPosition;");
+                        sb.AppendLine($"   {slotRef}.limitPos := {a.HmiDbPath}.atPosLimit;");
+                        sb.AppendLine($"   {slotRef}.limitNeg := {a.HmiDbPath}.atNegLimit;");
+                        sb.AppendLine($"   {slotRef}.brakeReleased := {a.HmiDbPath}.brakeReleased;");
+                        sb.AppendLine($"   {slotRef}.hasError := {a.HmiDbPath}.error;");
+                        sb.AppendLine($"   {slotRef}.errorCode := {a.HmiDbPath}.errorCode;");
+                        sb.AppendLine($"   {slotRef}.actPos := {a.HmiDbPath}.actualPos;");
+                        sb.AppendLine($"   {slotRef}.actVel := {a.HmiDbPath}.actualVel;");
+                        sb.AppendLine($"   // 在线 1..16 点位示教写入与实时回读 (联动断电保持块 DB_Param_Retain)");
+                        sb.AppendLine($"   #tempPtIdx := {slotRef}.selectedPointNo;");
+                        sb.AppendLine("   IF #tempPtIdx >= 1 AND #tempPtIdx <= 16 THEN");
+                        sb.AppendLine($"      IF {slotRef}.cmdTeachPoint THEN");
+                        sb.AppendLine($"         \"DB_Param_Retain\".{stP}.{sym}.posTable[#tempPtIdx] := {a.HmiDbPath}.actualPos;");
+                        sb.AppendLine($"         {slotRef}.pointEditPos := {a.HmiDbPath}.actualPos;");
+                        sb.AppendLine($"         {slotRef}.cmdTeachPoint := FALSE;");
+                        sb.AppendLine("      ELSE");
+                        sb.AppendLine($"         {slotRef}.pointEditPos := \"DB_Param_Retain\".{stP}.{sym}.posTable[#tempPtIdx];");
+                        sb.AppendLine("      END_IF;");
+                        sb.AppendLine("   END_IF;");
+                    }
+                    else if (udt.Equals("typeRobotCtrl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdEnable := {slotRef}.cmdEnable;");
+                        sb.AppendLine($"   IF {slotRef}.cmdHome THEN {a.HmiDbPath}.cmdGoSafeHome := TRUE; {slotRef}.cmdHome := FALSE; END_IF;");
+                        sb.AppendLine($"   {a.HmiDbPath}.cmdPause := {slotRef}.cmdStop;");
+                        sb.AppendLine($"   IF {slotRef}.cmdReset THEN {a.HmiDbPath}.cmdClearFault := TRUE; {slotRef}.cmdReset := FALSE; END_IF;");
+                        sb.AppendLine($"   {slotRef}.enabled := {a.HmiDbPath}.isReady;");
+                        sb.AppendLine($"   {slotRef}.homed := {a.HmiDbPath}.atSafeHome;");
+                        sb.AppendLine($"   {slotRef}.busy := {a.HmiDbPath}.isRunning;");
+                        sb.AppendLine($"   {slotRef}.inPos := {a.HmiDbPath}.taskDone;");
+                        sb.AppendLine($"   {slotRef}.hasError := {a.HmiDbPath}.error;");
+                        sb.AppendLine($"   {slotRef}.errorCode := {a.HmiDbPath}.errorCode;");
+                        sb.AppendLine($"   {slotRef}.actPos := INT_TO_REAL({a.HmiDbPath}.ackTaskId);");
                     }
                     else
                     {
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].hasError := {a.HmiDbPath}.error;");
-                        sb.AppendLine($"   \"DB_HMI_Bridge\".AxisSlots[{a.SlotIndex}].errorCode := {a.HmiDbPath}.errorCode;");
+                        sb.AppendLine($"   {slotRef}.hasError := {a.HmiDbPath}.error;");
+                        sb.AppendLine($"   {slotRef}.errorCode := {a.HmiDbPath}.errorCode;");
                     }
                 }
                 sb.AppendLine();

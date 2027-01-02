@@ -36,6 +36,8 @@ namespace TiaPlcGen.Core.Generators
         public CodeGenMode GenerationMode { get; set; } = CodeGenMode.AllScl;
         public List<TiaImportManifestEntry> Items { get; set; } = new List<TiaImportManifestEntry>();
         public Dictionary<string, int> BlockNumbers { get; set; } = new Dictionary<string, int>();
+        /// <summary>当用户选填了现场物理地址时，指向自动生成的 PLC_Tags_Physical.xml，供 Openness 在导入代码前先导入变量表</summary>
+        public string PhysicalTagTableRelativePath { get; set; } = string.Empty;
     }
 
     public class ExportBundleResult
@@ -186,6 +188,7 @@ namespace TiaPlcGen.Core.Generators
                 };
                 WriteGeneratedFile(outputRootDirectory, tagTableFile, result.DiffSummary);
                 result.GeneratedFiles.Add(tagTableFile);
+                manifest.PhysicalTagTableRelativePath = tagTableFile.RelativePath;
             }
 
             // 按严格拓扑依赖顺序排序（确保 UDT -> 标准库 -> 隔离DB -> 设备驱动FB(SCL或LAD) -> 步序/回原 -> 映射 -> 通信/模式 -> 实例DB -> OB1）

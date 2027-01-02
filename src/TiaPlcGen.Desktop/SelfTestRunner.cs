@@ -95,7 +95,7 @@ namespace TiaPlcGen.Desktop
                     ws.CurrentPlc.SubDevices.Add(stClone);
                     var actClone = QuickIoAllocator.CloneActuator(stClone, stClone.Actuators[0]);
                     stClone.Actuators.Add(actClone);
-                    bool cloneClean = QuickIoAllocator.ValidateSolution(ws.Solution).Count == 0;
+                    bool cloneClean = QuickIoAllocator.ValidateSolution(ws.Solution).All(i => !i.IsError);
                     var searchHits = ws.SearchNodes(actClone.SymbolName);
                     bool searchOk = searchHits.Count >= 1 && searchHits[0].Actuator == actClone;
                     int stCountAfterClone = ws.CurrentPlc.SubDevices.Count;
@@ -372,8 +372,12 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                         ? $"全部 {synthCount} 套标准模板单块 LAD 梯形图 XML 均通过西门子 V21 & V17 官方 XSD Schema 零误差校验！"
                         : $"模板 LAD XSD 校验失败: V21={string.Join("; ", allV21Errs.Take(3))} | V17={string.Join("; ", allV17Errs.Take(3))}");
 
-                // 9e. v0.2.0 验收：整机 Excel (.xlsx) 双向导入导出闭环 + 可选物理地址自动映射（博途变量表 XML + 保持功能块零物理IO隔离）
+                // 9e. v0.2.0 / v0.5.0 验收：整机 Excel (.xlsx) 无损双向导入导出闭环 + 可选物理地址自动映射
                 var excelSol = PlcSolutionConfig.CreateSampleSolution();
+                excelSol.Plcs[0].CpuOrderNumber = "6ES7 215-1AG40-0XB0/V4.6";
+                excelSol.Plcs[0].CommSuite.EnableModbusTcpServer = true;
+                excelSol.Plcs[0].HmiFramework.TemplateStyle = HmiTemplateStyle.MultiStationLineDashboard;
+                excelSol.Plcs[0].SubDevices[0].Actuators[0].Parameters["timeoutSec"] = "9";
                 excelSol.Plcs[0].SubDevices[0].Actuators[0].DiPoints[0].PhysicalAddress = "%I0.0";
                 excelSol.Plcs[0].SubDevices[0].Actuators[0].DiPoints[0].PhysicalTagName = "DI_St01_LiftHome";
                 excelSol.Plcs[0].SubDevices[0].Actuators[0].DoPoints[0].PhysicalAddress = "%Q0.0";
@@ -385,8 +389,12 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                 bool excelRoundTripOk = reimportedSol.Plcs.Count == 2 &&
                                         reimportedSol.Plcs[0].SubDevices.Count == 2 &&
                                         reimportedSol.Plcs[0].SubDevices[0].Actuators[0].DiPoints[0].PhysicalAddress == "%I0.0" &&
-                                        reimportedSol.Plcs[0].SubDevices[0].Actuators[0].DoPoints[0].PhysicalAddress == "%Q0.0";
-                Assert(excelRoundTripOk, $"整机 Excel (.xlsx) 双向导出与重建导入闭环通过 ({importSummary})");
+                                        reimportedSol.Plcs[0].SubDevices[0].Actuators[0].DoPoints[0].PhysicalAddress == "%Q0.0" &&
+                                        reimportedSol.Plcs[0].CpuOrderNumber == "6ES7 215-1AG40-0XB0/V4.6" &&
+                                        reimportedSol.Plcs[0].CommSuite.EnableModbusTcpServer &&
+                                        reimportedSol.Plcs[0].HmiFramework.TemplateStyle == HmiTemplateStyle.MultiStationLineDashboard &&
+                                        reimportedSol.Plcs[0].SubDevices[0].Actuators[0].Parameters.TryGetValue("timeoutSec", out string tSec) && tSec == "9";
+                Assert(excelRoundTripOk, $"整机 Excel (.xlsx) 无损双向导出与元数据重建闭环通过 ({importSummary})");
 
                 string physOutDir = Path.Combine(Path.GetTempPath(), "TiaPlcGen_SelfTest_PhysMap");
                 if (Directory.Exists(physOutDir)) Directory.Delete(physOutDir, true);
@@ -500,7 +508,93 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                        htmlTxt.Contains("<!DOCTYPE html>") && htmlTxt.Contains("HMI_LightCurtainBypass") && wpfOk,
                     "FUXA Web SCADA JSON (4画面/SiemensS7) + 独立单文件 HTML5 交互触屏 + C# WPF 工控触屏三端联产全部通过");
 
-                // 9j. 隐私与联系标记审计：确保全部生成代码、模板与品牌常量均使用新邮箱标记且不含旧即时通讯号
+                // 9j. v0.5.0 核心严测：静态 SCL 全量 UDT/DB 成员符号校验（覆盖全部 7 大 UDT 类型 + 8 协议，0 未定义成员！）
+                var allUdtPlc = SolutionFactory.CreateMinimalStarter().Plcs[0];
+                allUdtPlc.CommSuite.EnableModbusRtuMaster = true;
+                allUdtPlc.CommSuite.EnableModbusTcpServer = true;
+                var stAll = allUdtPlc.SubDevices[0];
+                string[] extraTplIds = { "VacuumGripper", "MotorDirectRev", "MotorServoPto", "DriveTel111Epos", "RobotStdHandshake", "AnalogInputScale", "PidTempControl" };
+                int exSeq = 1;
+                foreach (var tid in extraTplIds)
+                {
+                    var t = repo.GetById(tid);
+                    if (t == null) continue;
+                    var a = new ActuatorConfig { Name = $"设备_{tid}", SymbolName = $"Dev_{exSeq++}_{tid}", TemplateId = tid };
+                    QuickIoAllocator.ApplyTemplateSlotsToActuator(stAll, a, t);
+                    stAll.Actuators.Add(a);
+                }
+                QuickIoAllocator.NormalizeModuleSignalNames(allUdtPlc, false);
+                var allUdtScl = SclFrameworkGenerator.GenerateAllSclFiles(allUdtPlc, repo.GetTemplateDictionary());
+                var symbolIssues1 = SclStaticSymbolVerifier.VerifyAllGeneratedScl(SclFrameworkGenerator.GenerateAllSclFiles(plc1, repo.GetTemplateDictionary()));
+                var symbolIssues2 = SclStaticSymbolVerifier.VerifyAllGeneratedScl(allUdtScl);
+                Assert(symbolIssues1.Count == 0 && symbolIssues2.Count == 0,
+                    symbolIssues1.Count == 0 && symbolIssues2.Count == 0
+                        ? $"SCL 静态 UDT/DB 成员符号全量校验通过（覆盖 7 大 UDT 与 DB100/150/200/300，0 处未定义成员错误！）"
+                        : "SCL 静态成员校验发现错误: " + string.Join(" | ", symbolIssues1.Concat(symbolIssues2).Take(5)));
+
+                // 9k. v0.5.0 核心严测：脉冲总控防死锁 + 1Hz 心跳 + 真实回原到位判定 + 伺服16点位在线示教 + 物理变量表清单 + 复杂块LAD保护 + 容量预警
+                var sysTypeScl = allUdtScl.First(f => f.FileName == "00_Types_System.scl").Content;
+                var sysModeScl = allUdtScl.First(f => f.FileName == "50_SysMode.scl").Content;
+                var allBridgeScl = allUdtScl.First(f => f.FileName == "57_HmiBridge.scl").Content;
+                var allHomeScl = allUdtScl.First(f => f.FileName == "23b_St01_HomingAndInterlock.scl").Content;
+                bool p0LogicFixed = sysTypeScl.Contains("pulse1Hz : Bool;") &&
+                                    sysModeScl.Contains("instPulseTimer") &&
+                                    !centralScl.Contains("cmdManual : Bool := TRUE") &&
+                                    centralScl.Contains("05_脉冲型总控指令单周期消费后自动清零") &&
+                                    allHomeScl.Contains(".atHome") &&
+                                    allHomeScl.Contains(".isHomed") &&
+                                    allBridgeScl.Contains("posTable[#tempPtIdx]") &&
+                                    physRes.Manifest.PhysicalTagTableRelativePath == "02_XML/PlcTags/PLC_Tags_Physical.xml";
+                Assert(p0LogicFixed, "v0.5.0 核心逻辑闭环验证（1Hz振荡器 + 脉冲总控自动清零 + 真实到位回原 + 伺服16点位示教 + 物理变量表自动入清单）通过");
+
+                // 复杂报文/PID 块自动保持完整 SCL 算法核，气缸原生 LAD 含手动命令与到位反馈
+                allUdtPlc.GenerationMode = CodeGenMode.AllLad;
+                bool telProtectedAsScl = !TiaFolderLayout.ResolveTemplateUseLad(allUdtPlc, repo.GetById("DriveTel111Epos"));
+                bool cylUsesLad = TiaFolderLayout.ResolveTemplateUseLad(allUdtPlc, repo.GetById("CylinderDouble"));
+                string cylLadXml = SimaticMlBlockLadSynthesizer.GetOrSynthesizeBlockLadXml(repo.GetById("CylinderDouble"), TiaVersion.V21);
+                bool cylLadComplete = cylLadXml.Contains("cmdManualWork") && cylLadXml.Contains("atHome") && cylLadXml.Contains("atWork");
+                Assert(telProtectedAsScl && cylUsesLad && cylLadComplete,
+                    "LAD 语义防丢保护验证通过（复杂报文/PID 自动保留完整 SCL 核；开关气缸 LAD 完整包含手动点动与到位回写）");
+
+                // DB300 容量越界预警测试
+                var capPlc = SolutionFactory.CreateBlankTemplate().Plcs[0];
+                var capAct = new ActuatorConfig { Name = "超大容量IO", SymbolName = "BigIo" };
+                for (int k = 0; k < 260; k++) capAct.DiPoints.Add(new IoPointConfig { Direction = IoDirection.DI, FieldName = $"DI_{k}", Comment = $"点{k}" });
+                capPlc.SubDevices[0].Actuators.Add(capAct);
+                var capIssues = QuickIoAllocator.ValidateProject(capPlc);
+                Assert(capIssues.Any(i => !i.IsError && i.Location == "HMI桥接容量"),
+                    "DB300 槽位与 IO 容量超限预警校验通过（拒绝静默截断）");
+
+                // 9l. v0.5.0 独立零配置工控触屏可执行程序 (TiaPlcGen.HmiRuntime.exe) 打包与端到端冒烟实测！
+                bool runtimeStaged = hmiBundle.HasExecutableRuntime &&
+                                     File.Exists(hmiBundle.RuntimeExePath) &&
+                                     File.Exists(hmiBundle.RuntimeManifestPath) &&
+                                     File.Exists(Path.Combine(hmiBundle.RuntimeAppDir, "启动人机面板.bat"));
+                bool runtimeSmokePass = false;
+                string runtimeSmokeSummary = "未找到可执行文件";
+                if (runtimeStaged)
+                {
+                    string smokeReport = Path.Combine(Path.GetTempPath(), "TiaPlcGen_HmiRuntime_Smoke.txt");
+                    if (File.Exists(smokeReport)) File.Delete(smokeReport);
+                    var psi = new ProcessStartInfo
+                    {
+                        FileName = hmiBundle.RuntimeExePath,
+                        Arguments = $"--smoke-test \"{hmiBundle.RuntimeManifestPath}\" \"{smokeReport}\"",
+                        WorkingDirectory = hmiBundle.RuntimeAppDir,
+                        UseShellExecute = false
+                    };
+                    using (var proc = Process.Start(psi))
+                    {
+                        bool exited = proc != null && proc.WaitForExit(30000);
+                        string repTxt = File.Exists(smokeReport) ? File.ReadAllText(smokeReport, Encoding.UTF8) : "";
+                        runtimeSmokePass = exited && proc.ExitCode == 0 && repTxt.Contains("PASS");
+                        runtimeSmokeSummary = repTxt.Replace("\r", " ").Replace("\n", " ").Trim();
+                    }
+                }
+                Assert(runtimeStaged && runtimeSmokePass,
+                    $"独立零配置工控触屏程序 (TiaPlcGen.HmiRuntime.exe) 打包 + 8 画面实跑冒烟校验通过 ({runtimeSmokeSummary})");
+
+                // 9m. 隐私与联系标记审计：确保全部生成代码、模板与品牌常量均使用新邮箱标记且不含旧即时通讯号
                 bool brandOk = AppBranding.SupportTag == "技术支持-联系qiuqi19491001@gmail-齐" &&
                                sdkCode.Contains(AppBranding.SupportTag) &&
                                !sdkCode.Contains("联系QQ:") &&

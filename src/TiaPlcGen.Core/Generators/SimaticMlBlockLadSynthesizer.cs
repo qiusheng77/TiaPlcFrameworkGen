@@ -158,9 +158,44 @@ namespace TiaPlcGen.Core.Generators
             string flgReady = BuildSeriesContactsToCoilFlgNet(profile.FlgNetNs, readyContacts, new[] { "statReadyFlag" }, "Coil");
             AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 安全联锁与就绪判定", "急停/联锁正常且无故障时置位 #statReadyFlag", flgReady);
 
-            // 网络 3..N：为每个 Bool 输出引脚生成标准安全联锁梯形图驱动支路
+            // 网络 3..N：为每个 Bool 输出引脚生成标准安全联锁梯形图驱动支路（同时支持自动指令与手动点动！）
             var boolOutputs = outputs.Where(o => o.DataType.Equals("Bool", StringComparison.OrdinalIgnoreCase)).ToList();
             var hmiCmdField = ResolveHmiRunCmdField(tpl);
+            string udtClean = (tpl.UdtName ?? string.Empty).Trim('"');
+
+            // 对气缸/电机类补充手动命令与自动命令综合锁存网络
+            if (hmiInOut != null && udtClean.Equals("typeCylinderCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                string flgManWork = BuildSeriesContactsToCoilFlgNet(
+                    profile.FlgNetNs,
+                    new[] { Tuple.Create(new[] { "statReadyFlag" }, false), Tuple.Create(new[] { hmiInOut.Name, "cmdManualWork" }, false) },
+                    new[] { "statRunLatch" },
+                    "SCoil");
+                AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 手动去动位置位", "HMI 手动动位指令置位运行保持标志 #statRunLatch", flgManWork);
+
+                string flgManHome = BuildSeriesContactsToCoilFlgNet(
+                    profile.FlgNetNs,
+                    new[] { Tuple.Create(new[] { hmiInOut.Name, "cmdManualHome" }, false) },
+                    new[] { "statRunLatch" },
+                    "RCoil");
+                AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 手动回原位复位", "HMI 手动原位指令复位运行保持标志 #statRunLatch", flgManHome);
+            }
+            else if (hmiInOut != null && udtClean.Equals("typeMotorCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                string flgManStart = BuildSeriesContactsToCoilFlgNet(
+                    profile.FlgNetNs,
+                    new[] { Tuple.Create(new[] { "statReadyFlag" }, false), Tuple.Create(new[] { hmiInOut.Name, "cmdManualStart" }, false) },
+                    new[] { "statRunLatch" },
+                    "SCoil");
+                AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 手动启停保持置位", "HMI 手动启动置位 #statRunLatch", flgManStart);
+
+                string flgManStop = BuildSeriesContactsToCoilFlgNet(
+                    profile.FlgNetNs,
+                    new[] { Tuple.Create(new[] { hmiInOut.Name, "cmdManualStop" }, false) },
+                    new[] { "statRunLatch" },
+                    "RCoil");
+                AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 手动停止复位", "HMI 手动停止复位 #statRunLatch", flgManStop);
+            }
 
             foreach (var outPin in boolOutputs)
             {
@@ -168,15 +203,24 @@ namespace TiaPlcGen.Core.Generators
                 {
                     Tuple.Create(new[] { "statReadyFlag" }, false)
                 };
-                if (pinAuto != null)
-                    driveContacts.Add(Tuple.Create(new[] { pinAuto.Name }, false));
 
-                if (hmiInOut != null && !string.IsNullOrWhiteSpace(hmiCmdField))
+                bool isReverseOrHome = outPin.Name.IndexOf("home", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                       outPin.Name.IndexOf("open", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                       outPin.Name.IndexOf("rev", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                       outPin.Name.IndexOf("blow", StringComparison.OrdinalIgnoreCase) >= 0;
+
+                if (hmiInOut != null && !string.IsNullOrWhiteSpace(hmiCmdField) &&
+                    (udtClean.Equals("typeCylinderCtrl", StringComparison.OrdinalIgnoreCase) || udtClean.Equals("typeMotorCtrl", StringComparison.OrdinalIgnoreCase)))
                 {
-                    bool isReverseOrHome = outPin.Name.IndexOf("home", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                           outPin.Name.IndexOf("open", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                           outPin.Name.IndexOf("rev", StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                           outPin.Name.IndexOf("blow", StringComparison.OrdinalIgnoreCase) >= 0;
+                    // 自动态看 cmdAutoWork/cmdAutoRun，手动/通用态看 statRunLatch，保证手动调试与自动步序均可可靠输出！
+                    if (pinAuto != null)
+                        driveContacts.Add(Tuple.Create(new[] { pinAuto.Name }, false));
+                    driveContacts.Add(Tuple.Create(new[] { hmiInOut.Name, hmiCmdField }, isReverseOrHome));
+                }
+                else if (hmiInOut != null && !string.IsNullOrWhiteSpace(hmiCmdField))
+                {
+                    if (pinAuto != null)
+                        driveContacts.Add(Tuple.Create(new[] { pinAuto.Name }, false));
                     driveContacts.Add(Tuple.Create(new[] { hmiInOut.Name, hmiCmdField }, isReverseOrHome));
                 }
                 else
@@ -186,6 +230,42 @@ namespace TiaPlcGen.Core.Generators
 
                 string flgOut = BuildSeriesContactsToCoilFlgNet(profile.FlgNetNs, driveContacts, new[] { outPin.Name }, "Coil");
                 AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 输出驱动 {outPin.Name}", $"带安全互锁与故障保护的标准梯形图输出控制 ({outPin.Name})", flgOut);
+            }
+
+            // 同步到位传感器 / 运行反馈状态回写至 HMI UDT（保障回原步序与人机指示灯实时准确！）
+            var pinHomeSensor = FindPin(inputs, "Bool", "home");
+            if (hmiInOut != null && udtClean.Equals("typeCylinderCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                if (pinHomeSensor != null)
+                {
+                    string flgAtHome = BuildSeriesContactsToCoilFlgNet(profile.FlgNetNs,
+                        new[] { Tuple.Create(new[] { pinHomeSensor.Name }, false) },
+                        new[] { hmiInOut.Name, "atHome" }, "Coil");
+                    AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 原位反馈同步", $"同步 #{pinHomeSensor.Name} 至 #{hmiInOut.Name}.atHome", flgAtHome);
+                }
+                if (pinFeedback != null)
+                {
+                    string flgAtWork = BuildSeriesContactsToCoilFlgNet(profile.FlgNetNs,
+                        new[] { Tuple.Create(new[] { pinFeedback.Name }, false) },
+                        new[] { hmiInOut.Name, "atWork" }, "Coil");
+                    AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 动位反馈同步", $"同步 #{pinFeedback.Name} 至 #{hmiInOut.Name}.atWork", flgAtWork);
+                }
+            }
+            else if (hmiInOut != null && udtClean.Equals("typeMotorCtrl", StringComparison.OrdinalIgnoreCase))
+            {
+                string flgReadySync = BuildSeriesContactsToCoilFlgNet(profile.FlgNetNs,
+                    new[] { Tuple.Create(new[] { "statReadyFlag" }, false) },
+                    new[] { hmiInOut.Name, "isReady" }, "Coil");
+                AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 电机就绪同步", $"同步 #statReadyFlag 至 #{hmiInOut.Name}.isReady", flgReadySync);
+
+                if (pinFeedback != null || boolOutputs.Count > 0)
+                {
+                    string runSrc = pinFeedback != null ? pinFeedback.Name : boolOutputs[0].Name;
+                    string flgRunSync = BuildSeriesContactsToCoilFlgNet(profile.FlgNetNs,
+                        new[] { Tuple.Create(new[] { runSrc }, false) },
+                        new[] { hmiInOut.Name, "isRunning" }, "Coil");
+                    AppendCompileUnit(sb, ref objId, $"程序段 {netIdx++}: 电机运行状态同步", $"同步 #{runSrc} 至 #{hmiInOut.Name}.isRunning", flgRunSync);
+                }
             }
 
             // 若为带反馈传感器的开关执行块，追加真实 IEC TON_TIME 动作超时监控程序段！

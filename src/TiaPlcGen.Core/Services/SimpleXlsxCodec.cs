@@ -59,41 +59,97 @@ namespace TiaPlcGen.Core.Services
 
                 if (sheetEntry == null) return rows;
 
-                XDocument doc;
-                using (var s = sheetEntry.Open())
-                    doc = XDocument.Load(s);
+                return ParseWorksheetXml(sheetEntry, sharedStrings);
+            }
+        }
 
-                XNamespace ns = doc.Root?.Name.Namespace ?? XNamespace.None;
-                foreach (var rowEl in doc.Descendants(ns + "row"))
+        /// <summary>
+        /// 按工作表名称读取指定 Sheet（找不到或输入为 CSV 时返回 null，兼容无元数据工作表的手填 Excel）
+        /// </summary>
+        public static List<List<string>> ReadSheetRowsByName(string filePath, string targetSheetName)
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath) ||
+                filePath.EndsWith(".csv", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            using (var zip = ZipFile.OpenRead(filePath))
+            {
+                var wbEntry = zip.GetEntry("xl/workbook.xml");
+                var relsEntry = zip.GetEntry("xl/_rels/workbook.xml.rels");
+                if (wbEntry == null || relsEntry == null) return null;
+
+                XDocument wbDoc, relsDoc;
+                using (var s = wbEntry.Open()) wbDoc = XDocument.Load(s);
+                using (var s = relsEntry.Open()) relsDoc = XDocument.Load(s);
+
+                XNamespace wbNs = wbDoc.Root?.Name.Namespace ?? XNamespace.None;
+                XNamespace relAttrNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+                string matchedRelId = null;
+                foreach (var sh in wbDoc.Descendants(wbNs + "sheet"))
                 {
-                    var rowCells = new List<string>();
-                    foreach (var cellEl in rowEl.Elements(ns + "c"))
+                    string name = sh.Attribute("name")?.Value ?? string.Empty;
+                    if (string.Equals(name, targetSheetName, StringComparison.OrdinalIgnoreCase))
                     {
-                        string cellRef = cellEl.Attribute("r")?.Value ?? string.Empty;
-                        int colIdx = ParseColumnIndexFromCellRef(cellRef);
-                        if (colIdx < 0) colIdx = rowCells.Count;
-                        while (rowCells.Count <= colIdx) rowCells.Add(string.Empty);
-
-                        string t = cellEl.Attribute("t")?.Value ?? string.Empty;
-                        string val = string.Empty;
-                        if (t == "s")
-                        {
-                            string idxStr = cellEl.Element(ns + "v")?.Value;
-                            if (int.TryParse(idxStr, out int sIdx) && sIdx >= 0 && sIdx < sharedStrings.Count)
-                                val = sharedStrings[sIdx];
-                        }
-                        else if (t == "inlineStr")
-                        {
-                            val = string.Concat(cellEl.Descendants(ns + "t").Select(x => x.Value));
-                        }
-                        else
-                        {
-                            val = cellEl.Element(ns + "v")?.Value ?? string.Empty;
-                        }
-                        rowCells[colIdx] = val;
+                        matchedRelId = sh.Attribute(relAttrNs + "id")?.Value;
+                        break;
                     }
-                    rows.Add(rowCells);
                 }
+                if (string.IsNullOrEmpty(matchedRelId)) return null;
+
+                XNamespace relsNs = relsDoc.Root?.Name.Namespace ?? XNamespace.None;
+                string target = relsDoc.Descendants(relsNs + "Relationship")
+                    .FirstOrDefault(r => string.Equals(r.Attribute("Id")?.Value, matchedRelId, StringComparison.OrdinalIgnoreCase))
+                    ?.Attribute("Target")?.Value;
+                if (string.IsNullOrEmpty(target)) return null;
+
+                string entryPath = target.StartsWith("xl/", StringComparison.OrdinalIgnoreCase)
+                    ? target
+                    : "xl/" + target.TrimStart('/');
+                var sheetEntry = zip.GetEntry(entryPath);
+                if (sheetEntry == null) return null;
+
+                var sharedStrings = ReadSharedStrings(zip);
+                return ParseWorksheetXml(sheetEntry, sharedStrings);
+            }
+        }
+
+        private static List<List<string>> ParseWorksheetXml(ZipArchiveEntry sheetEntry, List<string> sharedStrings)
+        {
+            var rows = new List<List<string>>();
+            XDocument doc;
+            using (var s = sheetEntry.Open())
+                doc = XDocument.Load(s);
+
+            XNamespace ns = doc.Root?.Name.Namespace ?? XNamespace.None;
+            foreach (var rowEl in doc.Descendants(ns + "row"))
+            {
+                var rowCells = new List<string>();
+                foreach (var cellEl in rowEl.Elements(ns + "c"))
+                {
+                    string cellRef = cellEl.Attribute("r")?.Value ?? string.Empty;
+                    int colIdx = ParseColumnIndexFromCellRef(cellRef);
+                    if (colIdx < 0) colIdx = rowCells.Count;
+                    while (rowCells.Count <= colIdx) rowCells.Add(string.Empty);
+
+                    string t = cellEl.Attribute("t")?.Value ?? string.Empty;
+                    string val = string.Empty;
+                    if (t == "s")
+                    {
+                        string idxStr = cellEl.Element(ns + "v")?.Value;
+                        if (int.TryParse(idxStr, out int sIdx) && sIdx >= 0 && sIdx < sharedStrings.Count)
+                            val = sharedStrings[sIdx];
+                    }
+                    else if (t == "inlineStr")
+                    {
+                        val = string.Concat(cellEl.Descendants(ns + "t").Select(x => x.Value));
+                    }
+                    else
+                    {
+                        val = cellEl.Element(ns + "v")?.Value ?? string.Empty;
+                    }
+                    rowCells[colIdx] = val;
+                }
+                rows.Add(rowCells);
             }
             return rows;
         }

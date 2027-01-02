@@ -47,6 +47,7 @@
     <Compile Include="Models\AppBranding.cs" />
     <Compile Include="Models\CommSuiteConfig.cs" />
     <Compile Include="Models\HmiFrameworkConfig.cs" />
+    <Compile Include="Models\HmiRuntimeProjectModel.cs" />
     <Compile Include="Models\ProjectConfig.cs" />
     <Compile Include="Models\TemplateManifest.cs" />
     <Compile Include="Services\SolutionFactory.cs" />
@@ -55,6 +56,7 @@
     <Compile Include="Services\AlarmCatalogService.cs" />
     <Compile Include="Services\HmiIntermediateMapService.cs" />
     <Compile Include="Services\QuickIoAllocator.cs" />
+    <Compile Include="Services\SclStaticSymbolVerifier.cs" />
     <Compile Include="Services\S7DbOffsetCalculator.cs" />
     <Compile Include="Services\TemplateRepository.cs" />
     <Compile Include="Generators\TiaFolderLayout.cs" />

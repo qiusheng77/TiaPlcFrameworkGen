@@ -405,19 +405,32 @@ BEGIN
             #statStep := 10;
          END_IF;
 
-      10: // 第 1 阶段：气缸/夹爪先缩回安全原位（防撞！）");
+      10: // 第 1 阶段：气缸/夹爪先缩回安全原位并确认全部原位到位（严防机械撞机！）");
+            var cylConds = new List<string>();
             foreach (var act in sub.Actuators)
             {
                 if (!string.IsNullOrWhiteSpace(act.TemplateId) && templates.TryGetValue(act.TemplateId, out var tpl) &&
                     string.Equals(tpl.UdtName, "typeCylinderCtrl", StringComparison.OrdinalIgnoreCase))
                 {
                     string sym = QuickIoAllocator.SanitizeIdentifier(act.SymbolName);
-                    sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdAutoWork := FALSE;   // [{act.Name}] 回原位");
+                    sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdAutoWork := FALSE;   // [{act.Name}] 命令回原位");
+                    cylConds.Add($"\"{hmiDb}\".{sym}.atHome");
                 }
             }
-            sb.AppendLine($@"         #statStep := 20;
+            if (cylConds.Count > 0)
+            {
+                sb.AppendLine($"         IF {string.Join(" AND ", cylConds)} THEN");
+                sb.AppendLine("            #statStep := 20;");
+                sb.AppendLine("         END_IF;");
+            }
+            else
+            {
+                sb.AppendLine("         #statStep := 20;");
+            }
+            sb.AppendLine($@"
 
-      20: // 第 2 阶段：伺服轴 / 运动报文轴 / 机器人回原点");
+      20: // 第 2 阶段：伺服轴 / 运动报文轴 / 机器人回原点并确认回零完成");
+            var axisConds = new List<string>();
             foreach (var act in sub.Actuators)
             {
                 if (!string.IsNullOrWhiteSpace(act.TemplateId) && templates.TryGetValue(act.TemplateId, out var tpl) &&
@@ -425,10 +438,22 @@ BEGIN
                      string.Equals(tpl.UdtName, "typeServoAxisCtrl", StringComparison.OrdinalIgnoreCase)))
                 {
                     string sym = QuickIoAllocator.SanitizeIdentifier(act.SymbolName);
-                    sb.AppendLine($"         // 例: \"{hmiDb}\".{sym}.cmdHome := TRUE;   // [{act.Name}] 回原点");
+                    sb.AppendLine($"         \"{hmiDb}\".{sym}.cmdPowerOn := TRUE;   // [{act.Name}] 保持使能");
+                    sb.AppendLine($"         IF NOT \"{hmiDb}\".{sym}.isHomed THEN \"{hmiDb}\".{sym}.cmdHome := TRUE; END_IF;");
+                    axisConds.Add($"\"{hmiDb}\".{sym}.isHomed");
                 }
             }
-            sb.AppendLine($@"         #statStep := 99;
+            if (axisConds.Count > 0)
+            {
+                sb.AppendLine($"         IF {string.Join(" AND ", axisConds)} THEN");
+                sb.AppendLine("            #statStep := 99;");
+                sb.AppendLine("         END_IF;");
+            }
+            else
+            {
+                sb.AppendLine("         #statStep := 99;");
+            }
+            sb.AppendLine($@"
 
       99: // 回原点全部完成
          #o_homing := FALSE;
