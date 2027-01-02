@@ -285,9 +285,12 @@ namespace TiaPlcGen.Core.Generators
             AppendCompileUnitNetwork(sb, ref objId, "04_通讯模块统一调度", "FB_Comm_Manager (单背景 DB_Inst_CommMgr)",
                 BuildFbCallFlgNet(profile.FlgNetNs, "FB_Comm_Manager", "FB", false, new[] { "DB_Inst_CommMgr" }, commMgrPins));
 
-            // 5. 集中报警与状态汇总
+            // 5. 集中报警与状态汇总 + HMI 中间变量桥接同步
             AppendCompileUnitNetwork(sb, ref objId, "05_集中报警与状态汇总", "汇总全部工位报警与运行状态至 DB_CentralCtrl",
                 BuildFcNoArgCallFlgNet(profile.FlgNetNs, "FC_Central_PostSync"));
+
+            AppendCompileUnitNetwork(sb, ref objId, "05_HMI中间变量桥接同步", "隔离汇总 DB_IO_StXX 与 CY/NZ/M 槽位至 DB_HMI_Bridge (零物理IO直连)",
+                BuildFcNoArgCallFlgNet(profile.FlgNetNs, "FC_HMI_BridgeSync"));
 
             // 6. 逐工位调用输出映射 FC_StXX_MapOut
             foreach (var sub in project.SubDevices)

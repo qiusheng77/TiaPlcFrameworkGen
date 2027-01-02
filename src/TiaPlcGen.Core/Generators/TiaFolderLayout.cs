@@ -72,6 +72,9 @@ namespace TiaPlcGen.Core.Generators
         public static int CommDbNumber(PlcProjectConfig plc)
             => CentralDbNumber(plc) + 100;
 
+        public static int HmiBridgeDbNumber(PlcProjectConfig plc)
+            => plc?.HmiFramework != null && plc.HmiFramework.BridgeDbNumber > 0 ? plc.HmiFramework.BridgeDbNumber : 300;
+
         public static int HmiDbNumber(PlcProjectConfig plc, SubDeviceConfig sub)
             => CentralDbNumber(plc) + plc.SubDevices.IndexOf(sub) + 1;
 
@@ -183,7 +186,8 @@ namespace TiaPlcGen.Core.Generators
                 ["OB1_Main"] = 1,
                 ["DB_CentralCtrl"] = CentralDbNumber(plc),
                 ["DB_Param_Retain"] = ParamRetainDbNumber(plc),
-                ["DB_CommData"] = CommDbNumber(plc)
+                ["DB_CommData"] = CommDbNumber(plc),
+                ["DB_HMI_Bridge"] = HmiBridgeDbNumber(plc)
             };
             foreach (var sub in plc.SubDevices)
                 map[HmiDbName(sub)] = HmiDbNumber(plc, sub);
@@ -204,7 +208,8 @@ namespace TiaPlcGen.Core.Generators
             sb.AppendLine("│  │  ├─ OB1_Main (6步极简主调度)");
             sb.AppendLine($"│  │  ├─ DB_CentralCtrl [DB{CentralDbNumber(plc)}] 集中报警/手动/自动");
             sb.AppendLine($"│  │  ├─ DB_Param_Retain [DB{ParamRetainDbNumber(plc)}] 断电保持参数与点位配方");
-            sb.AppendLine("│  │  ├─ FC_Central_PreSync / FC_Central_PostSync / FC_Param_Apply");
+            sb.AppendLine($"│  │  ├─ DB_HMI_Bridge [DB{HmiBridgeDbNumber(plc)}] HMI统一中间变量桥接 (零物理IO)");
+            sb.AppendLine("│  │  ├─ FC_Central_PreSync / FC_Central_PostSync / FC_Param_Apply / FC_HMI_BridgeSync");
             sb.AppendLine("│  │  └─ FB_SysModeManager / DB_Inst_SysMode / DB_Sys");
             sb.AppendLine($"│  ├─ {BlkStdLib}");
             if (used.Count == 0) sb.AppendLine("│  │  └─ (按需生成标准块)");
@@ -238,7 +243,7 @@ namespace TiaPlcGen.Core.Generators
             sb.AppendLine("│     ├─ FB_Comm_Manager / DB_Inst_CommMgr (统一调度入口)");
             sb.AppendLine($"│     └─ 协议: {(enabledProtocols.Count == 0 ? "待按需勾选" : string.Join(" · ", enabledProtocols))}");
             sb.AppendLine("└─ PLC 数据类型");
-            sb.AppendLine($"   ├─ {TypesSystem} : typeSysCtrl, typeModbusJob");
+            sb.AppendLine($"   ├─ {TypesSystem} : typeSysCtrl, typeModbusJob, typeHmiCylSlot, typeHmiAxisSlot");
             var udts = used.Where(t => !string.IsNullOrWhiteSpace(t.UdtName)).Select(t => t.UdtName).Distinct().ToList();
             sb.AppendLine($"   └─ {TypesDevice} : {(udts.Count == 0 ? "(无)" : string.Join(", ", udts))}");
             return sb.ToString();

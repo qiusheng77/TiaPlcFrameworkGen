@@ -192,8 +192,9 @@ BEGIN
       ""DB_Inst_CommMgr""(i_firstScan := ""DB_Sys"".sys.firstScan, i_enable := TRUE);
    END_REGION
 
-   REGION 05_集中报警与状态汇总 (更新 DB_CentralCtrl)
+   REGION 05_集中报警汇总与HMI中间变量桥接 (DB100 + DB_HMI_Bridge)
       ""FC_Central_PostSync""();
+      ""FC_HMI_BridgeSync""();
    END_REGION
 
    REGION 06_输出映射 (隔离映射块 DB_IO_StXX -> 实际IO)");

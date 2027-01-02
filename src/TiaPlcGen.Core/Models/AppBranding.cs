@@ -6,10 +6,10 @@ namespace TiaPlcGen.Core.Models
     public static class AppBranding
     {
         public const string ProductName = "TIA Studio";
-        public const string Version = "v0.3.0";
-        public const string VersionNumber = "0.3.0.0";
+        public const string Version = "v0.4.0";
+        public const string VersionNumber = "0.4.0.0";
         public const string SupportTag = "技术支持-联系qiuqi19491001@gmail-齐";
-        public const string WindowTitle = "TIA Studio v0.3.0 · 西门子博途多 PLC 框架与威纶通/C# 联产台 | 技术支持-联系qiuqi19491001@gmail-齐";
+        public const string WindowTitle = "TIA Studio v0.4.0 · 西门子博途多 PLC 框架与人机面板 (HMI) 全栈联产台 | 技术支持-联系qiuqi19491001@gmail-齐";
         public const string FullHeaderTitle = WindowTitle;
     }
 }

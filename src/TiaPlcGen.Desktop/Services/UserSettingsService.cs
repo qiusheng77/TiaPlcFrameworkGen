@@ -17,6 +17,8 @@ namespace TiaPlcGen.Desktop.Services
         public string LastConfigDir { get; set; } = string.Empty;
         public string LastTiaProjectDir { get; set; } = string.Empty;
         public string LastExportBundleDir { get; set; } = string.Empty;
+        public string LastHmiExportDir { get; set; } = string.Empty;
+        public string LastLocalEmtpPath { get; set; } = string.Empty;
         public string LastDowngradeSrcDir { get; set; } = string.Empty;
         public List<string> RecentProjectFiles { get; set; } = new List<string>();
     }

@@ -1,0 +1,338 @@
+<UserControl x:Class="TiaPlcGen.Desktop.Views.HmiStudioView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent">
+    <Grid Margin="18,12,18,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="8"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="8"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- 顶栏：PLC 切换 + 4 套主流 HMI 框架风格 + 分辨率 + 独立「生成人机面板框架」主按钮 -->
+        <Border Grid.Row="0" Style="{StaticResource SurfaceCard}" Padding="14,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="PLC" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <ComboBox x:Name="CmbHmiPlc" Style="{StaticResource ModernComboBox}" Width="125" Height="29" FontSize="12"
+                              DisplayMemberPath="ProjectName" Margin="0,0,10,0" SelectionChanged="CmbHmiPlc_SelectionChanged"/>
+
+                    <TextBlock Text="HMI 风格模板" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <ComboBox x:Name="CmbHmiStyle" Style="{StaticResource ModernComboBox}" Width="230" Height="29" FontSize="12"
+                              DisplayMemberPath="DisplayName" Margin="0,0,10,0" SelectionChanged="CmbHmiStyle_SelectionChanged"/>
+
+                    <TextBlock Text="分辨率" FontSize="12" Foreground="#64748B" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                    <ComboBox x:Name="CmbHmiResolution" Style="{StaticResource ModernComboBox}" Width="106" Height="29" FontSize="12"
+                              DisplayMemberPath="DisplayName" SelectionChanged="CmbHmiResolution_SelectionChanged"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="浏览器预览 HTML5" Style="{StaticResource SoftAccentButton}" Height="30" Padding="10,0" FontSize="12" Margin="0,0,6,0"
+                            ToolTip="直接生成并在系统浏览器打开交互式单文件 HTML5 触屏效果图" Click="BtnOpenHtml5Preview_Click"/>
+                    <Button x:Name="BtnLaunchEbPro" Content="启动本机 EBPro" Style="{StaticResource SecondaryButton}" Height="30" Padding="10,0" FontSize="12" Margin="0,0,6,0"
+                            ToolTip="自动检测并启动本机威纶通 EasyBuilder Pro（若已挂载 .emtp 母版则直接打开）" Click="BtnLaunchEbPro_Click"/>
+                    <Button Content="生成人机面板框架" Style="{StaticResource PrimaryButton}" Height="30" Padding="14,0" FontSize="12.5"
+                            ToolTip="一键输出 PLC 桥接块 DB300 + 威纶通26列报警/文字标签/宏 + 开源 FUXA JSON + HTML5 面板 + C# WPF 触屏源码"
+                            Click="BtnGenerateHmiFramework_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- 二级导航：实时 HMI 效果预览 | 中间变量与 IO 隔离映射 | DB300 桥接与母版设置 -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Border Grid.Column="0" Background="#E2E8F0" CornerRadius="7" Padding="3">
+                <StackPanel Orientation="Horizontal">
+                    <RadioButton x:Name="TabHmiLivePreview" GroupName="HmiSubNav" Style="{StaticResource SegmentedPillRadio}"
+                                 Height="28" Padding="12,0" FontSize="12" IsChecked="True" Content="实时人机面板效果仿真" Checked="HmiSubNav_Checked"/>
+                    <RadioButton x:Name="TabHmiIntermediateMap" GroupName="HmiSubNav" Style="{StaticResource SegmentedPillRadio}"
+                                 Height="28" Padding="12,0" FontSize="12" Content="中间变量与 IO 隔离映射表" Checked="HmiSubNav_Checked"/>
+                    <RadioButton x:Name="TabHmiConfigAndCode" GroupName="HmiSubNav" Style="{StaticResource SegmentedPillRadio}"
+                                 Height="28" Padding="12,0" FontSize="12" Content="DB300 桥接源码与本地母版" Checked="HmiSubNav_Checked"/>
+                </StackPanel>
+            </Border>
+
+            <Border Grid.Column="2" Background="#F0FDF4" BorderBrush="#BBF7D0" BorderThickness="1" CornerRadius="6" Padding="10,4" VerticalAlignment="Center">
+                <TextBlock x:Name="LblHmiIsolationSummary" FontSize="11.5" Foreground="#166534" FontFamily="Consolas, Microsoft YaHei UI"
+                           Text="隔离桥接 DB_HMI_Bridge [DB300] · 零物理 %I/%Q 直连"/>
+            </Border>
+        </Grid>
+
+        <!-- 子面板 1：所见即所得交互式人机面板效果图仿真台（支持模拟操作 & 直连 S7-1200 在线读取） -->
+        <Border Grid.Row="4" x:Name="SubPanelLivePreview" Style="{StaticResource SurfaceCard}" Padding="14,12" Visibility="Visible">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="10"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <!-- 风格描述与在线/仿真模式切换 -->
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="LblStyleDesc" Grid.Column="0" FontSize="12" Foreground="#475569" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border x:Name="BdgSimMode" Background="#EFF6FF" CornerRadius="5" Padding="8,3" Margin="0,0,8,0">
+                            <TextBlock x:Name="LblSimModeStatus" Text="● 离线交互仿真模式（可点击下方按钮体验画面联动）" FontSize="11.5" Foreground="#1D4ED8" FontWeight="SemiBold"/>
+                        </Border>
+                        <Button x:Name="BtnToggleS7Live" Content="切换直连 S7-1200 实操" Style="{StaticResource SecondaryButton}" Height="27" Padding="10,0" FontSize="11.5"
+                                Click="BtnToggleS7Live_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <!-- 逼真工业触摸屏外壳 Bezel -->
+                <Border Grid.Row="2" Background="#1E293B" CornerRadius="12" Padding="8" BorderBrush="#334155" BorderThickness="2">
+                    <Border x:Name="HmiScreenSurface" Background="#F1F5F9" CornerRadius="7" ClipToBounds="True">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="44"/>
+                                <RowDefinition Height="28"/>
+                                <RowDefinition Height="*"/>
+                                <RowDefinition Height="48"/>
+                            </Grid.RowDefinitions>
+
+                            <!-- HMI 顶栏状态条 -->
+                            <Border x:Name="HmiTopBar" Grid.Row="0" Background="#1E3A8A" Padding="16,0">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <TextBlock x:Name="LblHmiPanelTitle" Text="PLC_01 人机监控系统" Foreground="White" FontSize="15.5" FontWeight="Bold" VerticalAlignment="Center"/>
+                                        <Border Background="#2563EB" CornerRadius="4" Padding="7,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="LblHmiResBadge" Text="1024×600 · DB300" Foreground="#DBEAFE" FontSize="11" FontFamily="Consolas"/>
+                                        </Border>
+                                        <Border x:Name="BdgHmiMode" Background="#F59E0B" CornerRadius="4" Padding="7,2" Margin="8,0,0,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="LblHmiModePill" Text="手动模式" Foreground="White" FontSize="11" FontWeight="Bold"/>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Border x:Name="BdgHmiState" Background="#10B981" CornerRadius="4" Padding="8,2" Margin="0,0,10,0" VerticalAlignment="Center">
+                                            <TextBlock x:Name="LblHmiStatePill" Text="待机就绪" Foreground="White" FontSize="11.5" FontWeight="Bold"/>
+                                        </Border>
+                                        <TextBlock x:Name="LblHmiClock" Text="12:00:00" Foreground="#E2E8F0" FontFamily="Consolas" FontSize="12.5" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+
+                            <!-- HMI 实时报警滚动条 -->
+                            <Border x:Name="HmiAlarmTickerBar" Grid.Row="1" Background="#14532D" Padding="14,0">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="一键复位" Height="20" Padding="8,0" FontSize="10.5"
+                                            Background="#E2E8F0" Foreground="#0F172A" BorderThickness="0" Cursor="Hand"
+                                            VerticalAlignment="Center" Click="HmiCmdResetAll_Click"/>
+                                    <TextBlock x:Name="LblHmiAlarmTicker" Text="✔ 当前无活动报警 · 隔离桥接 DB_HMI_Bridge [DB300] 通讯正常"
+                                               Foreground="#DCFCE7" FontSize="11.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                                </DockPanel>
+                            </Border>
+
+                            <!-- HMI 主画面内容承载区（动态渲染当前选中的工业触屏页） -->
+                            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="12,10">
+                                <StackPanel x:Name="PnlHmiScreenBody"/>
+                            </ScrollViewer>
+
+                            <!-- HMI 底部触屏主导航栏（支持 7 大工业标准画面即时切换） -->
+                            <Border x:Name="HmiBottomNav" Grid.Row="3" Background="#E2E8F0" BorderBrush="#CBD5E1" BorderThickness="0,1,0,0" Padding="8,6">
+                                <UniformGrid Rows="1" Columns="7">
+                                    <RadioButton x:Name="HmiNavHome" GroupName="HmiScreenNav" Style="{StaticResource SegmentedPillRadio}" IsChecked="True" Margin="3,0" Content="运行主页" Checked="HmiScreenNav_Checked"/>
+                                    <RadioButton x:Name="HmiNavManual" GroupName="HmiScreenNav" Style="{StaticResource SegmentedPillRadio}" Margin="3,0" Content="工站手动" Checked="HmiScreenNav_Checked"/>
+                                    <RadioButton x:Name="HmiNavCyl" GroupName="HmiScreenNav" Style="{StaticResource SegmentedPillRadio}" Margin="3,0" Content="气缸/吸嘴" Checked="HmiScreenNav_Checked"/>
+                                    <RadioButton x:Name="HmiNavAxis" GroupName="HmiScreenNav" Style="{StaticResource SegmentedPillRadio}" Margin="3,0" Content="马达/伺服" Checked="HmiScreenNav_Checked"/>
+                                    <RadioButton x:Name="HmiNavIo" GroupName="HmiScreenNav" Style="{StaticResource SegmentedPillRadio}" Margin="3,0" Content="IO监控矩阵" Checked="HmiScreenNav_Checked"/>
+                                    <RadioButton x:Name="HmiNavAlarm" GroupName="HmiScreenNav" Style="{StaticResource SegmentedPillRadio}" Margin="3,0" Content="256位报警" Checked="HmiScreenNav_Checked"/>
+                                    <RadioButton x:Name="HmiNavRecipe" GroupName="HmiScreenNav" Style="{StaticResource SegmentedPillRadio}" Margin="3,0" Content="配方/维护" Checked="HmiScreenNav_Checked"/>
+                                </UniformGrid>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 子面板 2：中间变量与 IO 隔离映射管理台 -->
+        <Border Grid.Row="4" x:Name="SubPanelIntermediateMap" Style="{StaticResource SurfaceCard}" Padding="14,10" Visibility="Collapsed">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="8"/>
+                    <RowDefinition Height="*"/>
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Background="#F1F5F9" CornerRadius="6" Padding="2">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="TagFilterAll" GroupName="HmiTagFilter" Style="{StaticResource SegmentedPillRadio}" Height="26" Padding="8,0" FontSize="11.5" IsChecked="True" Content="全部" Checked="TagFilter_Checked"/>
+                            <RadioButton x:Name="TagFilterSys" GroupName="HmiTagFilter" Style="{StaticResource SegmentedPillRadio}" Height="26" Padding="8,0" FontSize="11.5" Content="系统总控" Checked="TagFilter_Checked"/>
+                            <RadioButton x:Name="TagFilterIo" GroupName="HmiTagFilter" Style="{StaticResource SegmentedPillRadio}" Height="26" Padding="8,0" FontSize="11.5" Content="IO监控" Checked="TagFilter_Checked"/>
+                            <RadioButton x:Name="TagFilterCyl" GroupName="HmiTagFilter" Style="{StaticResource SegmentedPillRadio}" Height="26" Padding="8,0" FontSize="11.5" Content="气缸/吸嘴" Checked="TagFilter_Checked"/>
+                            <RadioButton x:Name="TagFilterAxis" GroupName="HmiTagFilter" Style="{StaticResource SegmentedPillRadio}" Height="26" Padding="8,0" FontSize="11.5" Content="马达/轴" Checked="TagFilter_Checked"/>
+                            <RadioButton x:Name="TagFilterAlarm" GroupName="HmiTagFilter" Style="{StaticResource SegmentedPillRadio}" Height="26" Padding="8,0" FontSize="11.5" Content="精细报警" Checked="TagFilter_Checked"/>
+                            <RadioButton x:Name="TagFilterCustom" GroupName="HmiTagFilter" Style="{StaticResource SegmentedPillRadio}" Height="26" Padding="8,0" FontSize="11.5" Content="自定义变量" Checked="TagFilter_Checked"/>
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="+ 自定义中间变量" Style="{StaticResource SoftAccentButton}" Height="27" Padding="9,0" FontSize="11.5" Margin="0,0,5,0" Click="BtnAddCustomTag_Click"/>
+                        <Button Content="删除选中自定义" Style="{StaticResource DangerGhostButton}" Height="27" Padding="9,0" FontSize="11.5" Margin="0,0,5,0" Click="BtnDeleteCustomTag_Click"/>
+                        <Button Content="导出映射表 (.xlsx)" Style="{StaticResource SecondaryButton}" Height="27" Padding="9,0" FontSize="11.5" Click="BtnExportIntermediateXlsx_Click"/>
+                    </StackPanel>
+                </Grid>
+
+                <DataGrid Grid.Row="2" x:Name="GridIntermediateTags" Style="{StaticResource ModernDataGrid}" IsReadOnly="True" RowHeight="29" ColumnHeaderHeight="28" FontSize="11.8">
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="槽位" Binding="{Binding SlotCode}" Width="58">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                    <Setter Property="FontWeight" Value="Bold"/>
+                                    <Setter Property="Foreground" Value="#2563EB"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="中间变量名" Binding="{Binding TagName}" Width="168">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="分组" Binding="{Binding Group}" Width="84"/>
+                        <DataGridTextColumn Header="类型" Binding="{Binding DataType}" Width="46"/>
+                        <DataGridTextColumn Header="方向" Binding="{Binding Direction}" Width="106"/>
+                        <DataGridTextColumn Header="PLC 隔离源路径 (零物理IO)" Binding="{Binding PlcSourcePath}" Width="205">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                    <Setter Property="Foreground" Value="#15803D"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="S7 中间地址" Binding="{Binding S7AbsoluteAddress}" Width="108">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                    <Setter Property="Foreground" Value="#0369A1"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="威纶通地址" Binding="{Binding WeintekAddress}" Width="84">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="FontFamily" Value="Consolas"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                        <DataGridTextColumn Header="绑定页面" Binding="{Binding BoundScreenName}" Width="106"/>
+                        <DataGridTextColumn Header="中文说明" Binding="{Binding Comment}" MinWidth="140" Width="*"/>
+                    </DataGrid.Columns>
+                </DataGrid>
+            </Grid>
+        </Border>
+
+        <!-- 子面板 3：DB300 桥接参数、本地 .emtp 母版挂载与三端源码实时预览 -->
+        <Border Grid.Row="4" x:Name="SubPanelConfigAndCode" Style="{StaticResource SurfaceCard}" Padding="14,12" Visibility="Collapsed">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="360"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- 左栏：桥接配置 + 本地 .emtp 母版挂载 -->
+                <ScrollViewer Grid.Column="0" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <TextBlock Text="中间变量桥接与母版配置" FontSize="14" FontWeight="Bold" Foreground="#0F172A" Margin="0,0,0,10"/>
+
+                        <TextBlock Text="触摸屏顶栏显示标题" Style="{StaticResource FieldLabel}"/>
+                        <TextBox x:Name="TxtHmiPanelTitle" Style="{StaticResource ModernTextBox}" Height="30" Margin="0,0,0,8" TextChanged="HmiConfigField_TextChanged"/>
+
+                        <Grid Margin="0,0,0,8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="桥接块 DB 号 (默认 300)" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="TxtBridgeDbNum" Style="{StaticResource ModernTextBox}" Height="30" FontFamily="Consolas" TextChanged="HmiConfigField_TextChanged"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="威纶通 PLC 设备名" Style="{StaticResource FieldLabel}"/>
+                                <TextBox x:Name="TxtWeintekDevName" Style="{StaticResource ModernTextBox}" Height="30" FontFamily="Consolas" TextChanged="HmiConfigField_TextChanged"/>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border Background="#F8FAFC" BorderBrush="#E2E8F0" BorderThickness="1" CornerRadius="8" Padding="10,8" Margin="0,4,0,10">
+                            <StackPanel>
+                                <TextBlock Text="挂载本地威纶通母版 (.emtp / .cmtp)" FontSize="12" FontWeight="Bold" Foreground="#0F172A"/>
+                                <TextBlock Text="可指向您本地的 HMI框架V2.0.emtp 等母版；导出框架包时自动拷贝随包生成，绝不上传开源仓库！"
+                                           FontSize="11" Foreground="#64748B" TextWrapping="Wrap" Margin="0,3,0,6"/>
+                                <TextBox x:Name="TxtLocalEmtpPath" Style="{StaticResource ModernTextBox}" Height="29" FontSize="11.5" IsReadOnly="True" Margin="0,0,0,6"/>
+                                <StackPanel Orientation="Horizontal">
+                                    <Button Content="选择本地 .emtp/.cmtp..." Style="{StaticResource SoftAccentButton}" Height="27" Padding="10,0" FontSize="11.5" Margin="0,0,6,0" Click="BtnBrowseLocalEmtp_Click"/>
+                                    <Button Content="清除挂载" Style="{StaticResource SecondaryButton}" Height="27" Padding="9,0" FontSize="11.5" Click="BtnClearLocalEmtp_Click"/>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <Border Background="#EFF6FF" BorderBrush="#BFDBFE" BorderThickness="1" CornerRadius="8" Padding="10,8">
+                            <StackPanel>
+                                <TextBlock Text="一键生成人机面板框架包包含：" FontSize="12" FontWeight="Bold" Foreground="#1E40AF" Margin="0,0,0,4"/>
+                                <TextBlock FontSize="11.3" Foreground="#1E3A8A" TextWrapping="Wrap" LineHeight="19"
+                                           Text="1. 00_PLC_Bridge：DB_HMI_Bridge [DB300] + FC_HMI_BridgeSync + 中间变量核对表.xlsx&#x0A;2. 01_Weintek_EBPro：地址标签 CSV + 文字标签库 + 26 列原生报警表 + 宏指令 + 本地母版&#x0A;3. 02_FUXA_WebSCADA：MIT 开源 FUXA 工程 JSON&#x0A;4. 03_HTML5_Panel：独立零依赖交互式 HTML5 触屏&#x0A;5. 04_CSharp_WpfHmi：C# WPF 工控机触屏源码"/>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+
+                <!-- 右栏：桥接 SCL / 威纶通宏 / FUXA JSON 实时代码预览 -->
+                <Border Grid.Column="2" Background="#0F172A" CornerRadius="8" Padding="12,10">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="8"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Border Grid.Row="0" Background="#E2E8F0" CornerRadius="6" Padding="2" HorizontalAlignment="Left">
+                            <StackPanel Orientation="Horizontal">
+                                <RadioButton x:Name="CodeTabBridgeScl" GroupName="HmiCodePreview" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="10,0" FontSize="11.5" IsChecked="True" Content="PLC 桥接块 (DB300 SCL)" Checked="HmiCodePreviewTab_Checked"/>
+                                <RadioButton x:Name="CodeTabWeintekMacro" GroupName="HmiCodePreview" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="10,0" FontSize="11.5" Content="威纶通同步宏 (.mcr)" Checked="HmiCodePreviewTab_Checked"/>
+                                <RadioButton x:Name="CodeTabFuxaJson" GroupName="HmiCodePreview" Style="{StaticResource SegmentedPillRadio}" Height="25" Padding="10,0" FontSize="11.5" Content="FUXA Web HMI (.json)" Checked="HmiCodePreviewTab_Checked"/>
+                            </StackPanel>
+                        </Border>
+
+                        <TextBox Grid.Row="2" x:Name="TxtHmiCodePreview" IsReadOnly="True" Background="Transparent" Foreground="#E2E8F0"
+                                 BorderThickness="0" FontFamily="Consolas, Microsoft YaHei UI" FontSize="11.8"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

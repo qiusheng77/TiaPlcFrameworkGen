@@ -17,6 +17,7 @@ namespace TiaPlcGen.Core.Generators
 
             // 1. PLC 数据类型层
             files.Add(TiaFolderLayout.Make("PLC数据类型·系统", "00_Types_System.scl", TiaFolderLayout.TypesSystem, true, false, SclSystemGenerator.BuildTypesSystem(project)));
+            files.Add(TiaFolderLayout.Make("PLC数据类型·HMI桥接槽位", "02_Types_HmiBridge.scl", TiaFolderLayout.TypesSystem, true, false, SclHmiBridgeGenerator.BuildHmiBridgeTypesScl()));
 
             string devTypes = SclSystemGenerator.BuildTypesDevices(used);
             if (!string.IsNullOrWhiteSpace(devTypes))
@@ -49,6 +50,7 @@ namespace TiaPlcGen.Core.Generators
             files.Add(TiaFolderLayout.Make("系统·模式管理", "50_SysMode.scl", TiaFolderLayout.BlkSystem, false, false, SclSystemGenerator.BuildSysModeScl()));
             files.Add(TiaFolderLayout.Make("系统·集中报警与手自动总控", "55_CentralCtrl.scl", TiaFolderLayout.BlkSystem, false, false, SclCentralCtrlGenerator.BuildCentralCtrlScl(project, templates)));
             files.Add(TiaFolderLayout.Make("系统·断电保持参数与点位配方", "56_ParamRetain.scl", TiaFolderLayout.BlkSystem, false, false, SclRetainParamGenerator.BuildRetainParamScl(project, templates)));
+            files.Add(TiaFolderLayout.Make("系统·HMI中间变量桥接(DB300)", "57_HmiBridge.scl", TiaFolderLayout.BlkSystem, false, false, SclHmiBridgeGenerator.BuildHmiBridgeScl(project, templates), true));
             files.Add(TiaFolderLayout.Make("系统·主循环 OB1", "95_OB1_Main.scl", TiaFolderLayout.BlkSystem, false, false, SclSystemGenerator.BuildOb1Scl(project)));
 
             return files;

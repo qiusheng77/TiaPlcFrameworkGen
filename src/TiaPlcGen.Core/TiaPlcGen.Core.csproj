@@ -46,12 +46,14 @@
     </Compile>
     <Compile Include="Models\AppBranding.cs" />
     <Compile Include="Models\CommSuiteConfig.cs" />
+    <Compile Include="Models\HmiFrameworkConfig.cs" />
     <Compile Include="Models\ProjectConfig.cs" />
     <Compile Include="Models\TemplateManifest.cs" />
     <Compile Include="Services\SolutionFactory.cs" />
     <Compile Include="Services\SimpleXlsxCodec.cs" />
     <Compile Include="Services\ExcelProjectIoService.cs" />
     <Compile Include="Services\AlarmCatalogService.cs" />
+    <Compile Include="Services\HmiIntermediateMapService.cs" />
     <Compile Include="Services\QuickIoAllocator.cs" />
     <Compile Include="Services\S7DbOffsetCalculator.cs" />
     <Compile Include="Services\TemplateRepository.cs" />
@@ -59,10 +61,15 @@
     <Compile Include="Generators\RoundTripCodeMerger.cs" />
     <Compile Include="Generators\TiaTagTableXmlGenerator.cs" />
     <Compile Include="Generators\WeintekHmiExporter.cs" />
+    <Compile Include="Generators\Hmi\FuxaHmiProjectGenerator.cs" />
+    <Compile Include="Generators\Hmi\Html5HmiPanelGenerator.cs" />
+    <Compile Include="Generators\Hmi\WpfHmiRuntimeCodeGenerator.cs" />
+    <Compile Include="Generators\Hmi\HmiFrameworkBundleService.cs" />
     <Compile Include="Generators\Scl\SclSystemGenerator.cs" />
     <Compile Include="Generators\Scl\SclStationGenerator.cs" />
     <Compile Include="Generators\Scl\SclCentralCtrlGenerator.cs" />
     <Compile Include="Generators\Scl\SclRetainParamGenerator.cs" />
+    <Compile Include="Generators\Scl\SclHmiBridgeGenerator.cs" />
     <Compile Include="Generators\Scl\SclCommunicationGenerator.cs" />
     <Compile Include="Generators\SclFrameworkGenerator.cs" />
     <Compile Include="Generators\SimaticMlBlockLadSynthesizer.cs" />

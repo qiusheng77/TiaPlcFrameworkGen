@@ -15,10 +15,10 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="TIA Studio" FontSize="22" FontWeight="Bold" Foreground="{StaticResource TextPrimaryBrush}"/>
                             <Border Background="#EFF6FF" CornerRadius="5" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
-                                <TextBlock Text="v0.3.0" Foreground="{StaticResource AccentBrush}" FontSize="12" FontWeight="SemiBold"/>
+                                <TextBlock Text="v0.4.0" Foreground="{StaticResource AccentBrush}" FontSize="12" FontWeight="SemiBold"/>
                             </Border>
                         </StackPanel>
-                        <TextBlock Text="西门子博途多 PLC 框架与威纶通/C# 联产台 · 当前未打开工程"
+                        <TextBlock Text="西门子博途多 PLC 框架与人机面板 (HMI) 全栈联产台 · 当前未打开工程"
                                    FontSize="13" Foreground="{StaticResource TextMutedBrush}" Margin="0,3,0,0"/>
                     </StackPanel>
                 </StackPanel>
@@ -104,7 +104,7 @@
                     <DockPanel>
                         <TextBlock DockPanel.Dock="Right" Text="技术支持-联系qiuqi19491001@gmail-齐" FontSize="11.5"
                                    Foreground="#2563EB" FontWeight="SemiBold" VerticalAlignment="Center"/>
-                        <TextBlock Text="Excel双向点表 · 无损合并 · 256位报警 · 威纶通/C#联产"
+                        <TextBlock Text="PLC+四端HMI联产 · DB300中间变量隔离 · Excel双向 · 无损合并"
                                    FontSize="11.5" Foreground="#64748B" VerticalAlignment="Center"/>
                     </DockPanel>
                 </Border>

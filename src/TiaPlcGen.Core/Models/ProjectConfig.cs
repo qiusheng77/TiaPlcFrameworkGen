@@ -94,6 +94,9 @@ namespace TiaPlcGen.Core.Models
         /// <summary>本台 PLC 启用的工业通讯协议套件配置（支持 8 大主流协议）</summary>
         public PlcCommSuiteConfig CommSuite { get; set; } = new PlcCommSuiteConfig();
 
+        /// <summary>本台 PLC 配套的人机面板（HMI）框架风格、分辨率、本地母版与中间变量配置</summary>
+        public HmiFrameworkConfig HmiFramework { get; set; } = new HmiFrameworkConfig();
+
         public List<SubDeviceConfig> SubDevices { get; set; } = new List<SubDeviceConfig>();
         public List<Rs485PortConfig> Rs485Ports { get; set; } = new List<Rs485PortConfig>
         {

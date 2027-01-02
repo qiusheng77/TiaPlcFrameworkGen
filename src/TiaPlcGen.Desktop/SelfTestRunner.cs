@@ -10,6 +10,7 @@ using System.Xml.Linq;
 using System.Xml.Schema;
 using TiaPlcGen.CommBridge;
 using TiaPlcGen.Core.Generators;
+using TiaPlcGen.Core.Generators.Hmi;
 using TiaPlcGen.Core.Models;
 using TiaPlcGen.Core.Services;
 using TiaPlcGen.Desktop.State;
@@ -452,7 +453,54 @@ END_FUNCTION_BLOCK", Encoding.UTF8);
                 Assert(bigEndianBit0Ok && wtPkg != null && wtTagCsvOk && wtXlsxRows.Count == alarmList.Count + 1,
                     $"256位精细报警 (首条={alarmList[0].S7AbsoluteBitAddress}, 共{alarmList.Count}条) 与威纶通联产包 (标签={wtPkg?.TagCount}, 报警表={wtXlsxRows.Count - 1}行) 验证通过");
 
-                // 9i. 隐私与联系标记审计：确保全部生成代码、模板与品牌常量均使用新邮箱标记且不含旧即时通讯号
+                // 9i. v0.4.0 验收：HMI 中间变量映射表 + DB_HMI_Bridge [DB300] 零物理 IO 桥接 + 威纶通26列报警/文字标签库/宏 + FUXA JSON + HTML5 + C# WPF 四端联产
+                var hmiTestPlc = sol.Plcs[0];
+                hmiTestPlc.HmiFramework.TemplateStyle = HmiTemplateStyle.DarkModernScada;
+                hmiTestPlc.HmiFramework.CustomIntermediateTags.Add(new HmiCustomIntermediateTag
+                {
+                    Name = "HMI_LightCurtainBypass",
+                    DataType = "Bool",
+                    Comment = "安全光幕维护旁路中间位"
+                });
+                var interMap = HmiIntermediateMapService.BuildIntermediateMap(hmiTestPlc, repo.GetTemplateDictionary());
+                bool interZeroPhys = interMap.AllEntries.All(e => !physicalIoRegex.IsMatch(e.PlcSourcePath ?? "") && !physicalIoRegex.IsMatch(e.S7AbsoluteAddress ?? ""));
+                bool hasCustomSlot = interMap.AllEntries.Any(e => e.TagName == "HMI_LightCurtainBypass" && e.S7AbsoluteAddress == "DB300.DBX2440.0");
+                Assert(interMap.AllEntries.Count >= 40 && interMap.DiBindings.Count > 0 && interMap.CylSlots.Count > 0 && interMap.AxisSlots.Count > 0 && interZeroPhys && hasCustomSlot,
+                    $"HMI 中间变量与槽位映射引擎通过 (总数={interMap.AllEntries.Count}, DI={interMap.DiBindings.Count}, CY={interMap.CylSlots.Count}, 轴={interMap.AxisSlots.Count}, 零物理IO直连)");
+
+                string bridgeSclPath = Directory.GetFiles(plc1BundleDir, "57_HmiBridge.scl", SearchOption.AllDirectories).First();
+                string bridgeSclTxt = File.ReadAllText(bridgeSclPath, Encoding.UTF8);
+                Assert(bridgeSclTxt.Contains("DATA_BLOCK \"DB_HMI_Bridge\"") && bridgeSclTxt.Contains("FUNCTION \"FC_HMI_BridgeSync\"") &&
+                       bridgeSclTxt.Contains("HMI_Bridge_Custom") && !physicalIoRegex.IsMatch(bridgeSclTxt) &&
+                       manifest1.BlockNumbers.TryGetValue("DB_HMI_Bridge", out int bDb) && bDb == 300,
+                    "PLC 侧 DB_HMI_Bridge [DB300] 与 FC_HMI_BridgeSync 中间变量桥接块生成与零物理 IO 隔离通过");
+
+                string dummyEmtp = Path.Combine(Path.GetTempPath(), "Dummy_HMI_Master.emtp");
+                File.WriteAllText(dummyEmtp, "DUMMY_EMTP_MASTER", Encoding.ASCII);
+                hmiTestPlc.HmiFramework.LocalEmtpTemplatePath = dummyEmtp;
+                string hmiBundleDir = Path.Combine(Path.GetTempPath(), "TiaPlcGen_SelfTest_HmiFramework_V040");
+                if (Directory.Exists(hmiBundleDir)) Directory.Delete(hmiBundleDir, true);
+                var hmiBundle = HmiFrameworkBundleService.ExportHmiFrameworkBundle(hmiTestPlc, repo.GetTemplateDictionary(), hmiBundleDir);
+
+                var labelSheet = SimpleXlsxCodec.ReadFirstSheetRows(hmiBundle.Weintek.LabelLibraryXlsxPath);
+                var eb26Sheet = SimpleXlsxCodec.ReadFirstSheetRows(hmiBundle.Weintek.Alarm26ColXlsxPath);
+                string macroTxt = File.ReadAllText(hmiBundle.Weintek.MacroMcrPath, Encoding.UTF8);
+                Assert(labelSheet.Count > 100 && labelSheet.Any(r => r.Count > 1 && r[0] == "CY01") &&
+                       eb26Sheet.Count == alarmList.Count + 1 && eb26Sheet[0].Count == 26 &&
+                       macroTxt.Contains("macro_command main()") && macroTxt.Contains("LW, 9200") &&
+                       !string.IsNullOrEmpty(hmiBundle.Weintek.CopiedEmtpPath) && File.Exists(hmiBundle.Weintek.CopiedEmtpPath),
+                    $"威纶通全套升级包通过 (文字标签={hmiBundle.Weintek.LabelCount}条, 原生26列报警={eb26Sheet.Count - 1}条, 宏指令与本地.emtp母版拷贝就绪)");
+
+                string fuxaJsonTxt = File.ReadAllText(hmiBundle.FuxaJsonPath, Encoding.UTF8);
+                var fuxaParsed = Newtonsoft.Json.Linq.JObject.Parse(fuxaJsonTxt);
+                string htmlTxt = File.ReadAllText(hmiBundle.Html5PanelPath, Encoding.UTF8);
+                bool wpfOk = Directory.GetFiles(hmiBundle.WpfSourceDir, "*.xaml").Length == 1 &&
+                             Directory.GetFiles(hmiBundle.WpfSourceDir, "*.xaml.cs").Length == 1;
+                Assert(fuxaParsed["hmi"]?["views"]?.Count() == 4 && fuxaJsonTxt.Contains("SiemensS7") && fuxaJsonTxt.Contains("DB300.DBX64.0") &&
+                       htmlTxt.Contains("<!DOCTYPE html>") && htmlTxt.Contains("HMI_LightCurtainBypass") && wpfOk,
+                    "FUXA Web SCADA JSON (4画面/SiemensS7) + 独立单文件 HTML5 交互触屏 + C# WPF 工控触屏三端联产全部通过");
+
+                // 9j. 隐私与联系标记审计：确保全部生成代码、模板与品牌常量均使用新邮箱标记且不含旧即时通讯号
                 bool brandOk = AppBranding.SupportTag == "技术支持-联系qiuqi19491001@gmail-齐" &&
                                sdkCode.Contains(AppBranding.SupportTag) &&
                                !sdkCode.Contains("联系QQ:") &&

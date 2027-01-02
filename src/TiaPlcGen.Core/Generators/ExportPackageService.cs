@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using Newtonsoft.Json;
+using TiaPlcGen.Core.Generators.Hmi;
 using TiaPlcGen.Core.Models;
 using TiaPlcGen.Core.Services;
 
@@ -47,6 +48,7 @@ namespace TiaPlcGen.Core.Generators
         public List<ActuatorS7AddressEntry> HmiS7Addresses { get; set; } = new List<ActuatorS7AddressEntry>();
         public ExportDiffSummary DiffSummary { get; set; } = new ExportDiffSummary();
         public WeintekExportResult WeintekPackage { get; set; }
+        public HmiFrameworkBundleResult HmiFrameworkBundle { get; set; }
     }
 
     public class SolutionExportResult
@@ -230,9 +232,11 @@ namespace TiaPlcGen.Core.Generators
             WriteGeneratedFile(outputRootDirectory, docFile, result.DiffSummary);
             result.GeneratedFiles.Add(docFile);
 
-            // 7. 一键联产威纶通 EasyBuilder Pro 地址标签库 CSV + 事件登录精细离散报警 Excel/CSV
+            // 7. 一键联产威纶通 EasyBuilder Pro + FUXA Web HMI + HTML5 交互面板 + C# WPF 触屏 + 中间变量核对表
             result.WeintekPackage = WeintekHmiExporter.ExportWeintekPackage(
                 project, templates, Path.Combine(outputRootDirectory, "04_HMI_Weintek"));
+            result.HmiFrameworkBundle = HmiFrameworkBundleService.ExportHmiFrameworkBundle(
+                project, templates, Path.Combine(outputRootDirectory, "05_HMI_FullFramework"));
 
             return result;
         }
@@ -325,6 +329,7 @@ namespace TiaPlcGen.Core.Generators
             if (fn.StartsWith("50_", StringComparison.OrdinalIgnoreCase)) return 80;
             if (fn.StartsWith("55_", StringComparison.OrdinalIgnoreCase)) return 85;
             if (fn.StartsWith("56_", StringComparison.OrdinalIgnoreCase)) return 86;
+            if (fn.StartsWith("57_", StringComparison.OrdinalIgnoreCase)) return 87;
             if (fn.Contains("OB1_Main")) return 100;
             return 88;
         }

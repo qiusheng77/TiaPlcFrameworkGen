@@ -35,9 +35,10 @@ namespace TiaPlcGen.Desktop
 
         private void InitializeShell()
         {
-            // 初始化 5 个独立解耦视图
+            // 初始化 6 个独立解耦视图（含 v0.4.0 人机面板与中间变量设计台）
             ViewWelcome.Initialize(_ws);
             ViewModeling.Initialize(_ws);
+            ViewHmiStudio.Initialize(_ws);
             ViewCodePreview.Initialize(_ws);
             ViewTemplates.Initialize(_ws);
             ViewToolbox.Initialize(_ws);
@@ -62,6 +63,7 @@ namespace TiaPlcGen.Desktop
         {
             bool active = _ws.HasActiveProject;
             NavModeling.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
+            NavHmiStudio.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
             NavCodePreview.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
             PnlSidebarActiveProject.Visibility = active ? Visibility.Visible : Visibility.Collapsed;
 
@@ -86,6 +88,7 @@ namespace TiaPlcGen.Desktop
 
             ViewWelcome.Visibility = NavWelcome.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             ViewModeling.Visibility = NavModeling.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+            ViewHmiStudio.Visibility = NavHmiStudio.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             ViewCodePreview.Visibility = NavCodePreview.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             ViewTemplates.Visibility = NavTemplates.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
             ViewToolbox.Visibility = NavToolbox.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
@@ -94,6 +97,8 @@ namespace TiaPlcGen.Desktop
                 ViewWelcome.RefreshRecentList();
             else if (NavModeling.IsChecked == true && _ws.HasActiveProject)
                 ViewModeling.RenderTreeNow();
+            else if (NavHmiStudio.IsChecked == true && _ws.HasActiveProject)
+                ViewHmiStudio.RefreshOnActivated();
             else if (NavCodePreview.IsChecked == true)
                 ViewCodePreview.RefreshOnActivated();
             else if (NavToolbox.IsChecked == true)
@@ -282,6 +287,14 @@ namespace TiaPlcGen.Desktop
             ViewToolbox.TriggerCreateNewTiaApProject();
         }
 
+        private void BtnSidebarGenerateHmi_Click(object sender, RoutedEventArgs e)
+        {
+            if (!_ws.HasActiveProject) return;
+            NavHmiStudio.IsChecked = true;
+            ViewHmiStudio.RefreshOnActivated();
+            ViewHmiStudio.TriggerGenerateHmiFramework();
+        }
+
         private void BtnExportBundle_Click(object sender, RoutedEventArgs e)
         {
             if (!_ws.HasActiveProject) return;
@@ -409,6 +422,22 @@ namespace TiaPlcGen.Desktop
             ViewToolbox.SelectOnlineTab();
             ViewToolbox.RefreshOnActivated();
             CaptureCurrent("07_weintek_online_sdk.png");
+
+            // 7. v0.4.0 人机面板实时交互效果仿真（双 PLC 产线演示，深色现代 SCADA / 经典非标工业风 + 中间变量隔离表）
+            var hmiDemoSol = SolutionFactory.CreateMultiPlcDemo();
+            hmiDemoSol.Plcs[0].HmiFramework.TemplateStyle = HmiTemplateStyle.ClassicNonStandardMultiPage;
+            _ws.LoadSolution(hmiDemoSol, ArchSelectedNodeKind.Actuator);
+            NavHmiStudio.IsChecked = true;
+            ViewHmiStudio.RefreshOnActivated();
+            ViewHmiStudio.SelectSubTab(0);
+            ViewHmiStudio.SelectPreviewScreen("home");
+            CaptureCurrent("08_hmi_panel_preview.png");
+
+            ViewHmiStudio.SelectPreviewScreen("io");
+            CaptureCurrent("08b_hmi_io_matrix.png");
+
+            ViewHmiStudio.SelectSubTab(1);
+            CaptureCurrent("09_hmi_intermediate_map.png");
         }
 
         protected override void OnClosed(EventArgs e)
